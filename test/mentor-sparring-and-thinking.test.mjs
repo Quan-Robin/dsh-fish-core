@@ -1,0 +1,437 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { openDatabase, ensureMasterPerson, getKv, setKv } from '../lib/memory/db.js';
+import { DEFAULT_CONFIG, deepMerge } from '../lib/host/config.js';
+import { ModelRouter, UsageTracker, ROOMY_TOKENS } from '../lib/models/router.js';
+import { mountCompanionAgent, SessionRegistry } from '../lib/host/adapter.js';
+import { stripModelTags } from '../lib/expression/slop-gate.js';
+import { AffectEngine } from '../lib/affect/engine.js';
+import { DialoguePipeline, SleepTimeConsolidator } from '../lib/dialogue/pipeline.js';
+import {
+	MENTOR_SAMPLES_KV_KEY,
+	MentorSparringEngine,
+	callClaudeOfficialApi,
+	callGeminiOfficialApi,
+	probeChromeTabs,
+	sendPromptViaChromeCdp
+} from '../lib/dialogue/mentor-sparring.js';
+import { createRoutesHandler } from '../lib/routes.js';
+
+function createMockReq(method, url, body = null) {
+	const raw = body !== null ? JSON.stringify(body) : '';
+	const req = Readable.from(raw ? [Buffer.from(raw, 'utf8')] : []);
+	req.method = method;
+	req.url = url;
+	return req;
+}
+
+function createMockRes() {
+	let statusCode = 200;
+	let headers = {};
+	const chunks = [];
+	return {
+		writeHead(code, hdr) {
+			statusCode = code;
+			headers = hdr || {};
+		},
+		end(buf) {
+			if (buf) chunks.push(Buffer.isBuffer(buf) ? buf : Buffer.from(String(buf), 'utf8'));
+		},
+		json() {
+			return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+		},
+		get statusCode() {
+			return statusCode;
+		},
+		get headers() {
+			return headers;
+		}
+	};
+}
+
+test('ModelRouter preserves native 256K maxTokens budget, supports max & groupReasoningEffort, and logs/steps down select errors', async () => {
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.models.reasoningEffort = 'max';
+	cfg.models.groupReasoningEffort = 'high';
+	const logs = [];
+	const router = new ModelRouter(() => cfg, {
+		log: (lvl, msg) => logs.push({ lvl, msg })
+	});
+
+	const privRoute = router.selectRoute({ taskType: 'chat', channel: 'qq_private' });
+	assert.equal(privRoute.model, 'deepseek-v4-pro');
+	assert.equal(privRoute.reasoningEffort, 'max');
+
+	const grpRoute = router.selectRoute({ taskType: 'chat', channel: 'qq_group' });
+	assert.equal(grpRoute.model, 'deepseek-flash');
+	assert.equal(grpRoute.reasoningEffort, 'high');
+
+	// requestHook MUST NOT clamp undefined maxTokens down to 4000 (preserves host native 256K)
+	const hook = router.createRequestHook(() => grpRoute);
+	const untouchedNative = await hook({}, async () => ({
+		model: 'deepseek-flash',
+		config: { temperature: 0.7 }
+	}));
+	assert.equal(untouchedNative.config.temperature, grpRoute.temperature);
+	assert.equal('maxTokens' in untouchedNative.config, false);
+
+	// Preserves large native 256000 maxTokens
+	const preserved256k = await hook({}, async () => ({
+		model: 'deepseek-flash',
+		config: { maxTokens: 256000 }
+	}));
+	assert.equal(preserved256k.config.maxTokens, 256000);
+
+	// Still raises explicit small maxTokens (existing S5 contract)
+	const raisedSmall = await hook({}, async () => ({ model: 'deepseek-flash', maxTokens: 1000 }));
+	assert.equal(raisedSmall.maxTokens, 4000);
+
+	// Starved retry explicitly enforces ROOMY_TOKENS (8000) even when unset
+	const starvedRoute = router.selectRoute({ taskType: 'chat', channel: 'qq_group', forceStarvedExpand: true });
+	const starvedHook = router.createRequestHook(() => starvedRoute);
+	const expanded = await starvedHook({}, async () => ({ model: 'deepseek-flash', config: {} }));
+	assert.equal(expanded.config.maxTokens, ROOMY_TOKENS);
+
+	// applySelection steps down max -> high before dropping effort, and logs warnings
+	const selectSpecs = [];
+	const mockAgent = {
+		model: {
+			current: () => ({ provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'low' }),
+			select: async (spec) => {
+				selectSpecs.push(spec);
+				if (spec.reasoningEffort === 'max') {
+					throw new Error('unsupported effort max');
+				}
+			}
+		}
+	};
+	const ok = await router.applySelection(mockAgent, { provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'max' });
+	assert.equal(ok, true);
+	assert.equal(selectSpecs.length, 2);
+	assert.equal(selectSpecs[0].reasoningEffort, 'max');
+	assert.equal(selectSpecs[1].reasoningEffort, 'high');
+	assert.ok(logs.some((l) => l.lvl === 'warn' && l.msg.includes('阶梯回退为 high')));
+});
+
+test('Adapter strips ops_* coding sections while keeping allowed tools, retireGroupSessions deletes only groups, and stripModelTags strips inline leaks', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const reg = new SessionRegistry(db);
+	reg.register({ sessionId: 's-priv', channelId: 'private:100001', ownerId: 'user:qq_100001' });
+	reg.register({ sessionId: 's-grp', channelId: 'group:888001', ownerId: 'group:888001' });
+	const retired = reg.retireGroupSessions();
+	assert.equal(retired, 1);
+	assert.ok(reg.get('s-priv'));
+	assert.equal(reg.get('s-grp'), null);
+
+	let assembleHook = null;
+	const mockAgentCtx = {
+		systemPrompt: {
+			section: () => () => {},
+			suppressRuntimeContext: () => {},
+			context: () => () => {}
+		},
+		tools: { restrict: () => {} },
+		on: (ev, fn) => {
+			if (ev === 'system-prompt/assemble') assembleHook = fn;
+			return () => {};
+		}
+	};
+
+	mountCompanionAgent(mockAgentCtx, {
+		staticPersonaText: '小鱼测试人格',
+		getDynamicBlock: () => '[当前情境] 测试',
+		allowedToolNames: ['fish_recall']
+	});
+	assert.ok(typeof assembleHook === 'function');
+	const assembled = await assembleHook({}, async () => ({
+		sections: [
+			{ name: 'fish-core:persona', text: 'p' },
+			{ name: 'fish-core:dynamic', text: 'd' },
+			{ name: 'plan:policy', text: 'coding plan' },
+			{ name: 'tools:sdk', text: 'sdk docs' },
+			{ name: 'tool:ops_bash', text: 'bash doc' },
+			{ name: 'tool:fish_recall', text: 'recall doc' }
+		]
+	}));
+	const keptNames = assembled.sections.map((s) => s.name);
+	assert.deepEqual(keptNames, ['fish-core:persona', 'fish-core:dynamic', 'tool:fish_recall']);
+
+	const inlineLeak = stripModelTags('哦 要我回这条 试试瞪回去');
+	assert.equal(inlineLeak.text, '试试瞪回去');
+	assert.equal(inlineLeak.changed, true);
+
+	const normalLine = stripModelTags('哦 行那你先忙吧');
+	assert.equal(normalLine.text, '哦 行那你先忙吧');
+	assert.equal(normalLine.changed, false);
+	db.close();
+});
+
+test('Official Gemini & Claude API clients format payloads cleanly and skip thought parts', async () => {
+	let geminiReq = null;
+	const gRes = await callGeminiOfficialApi({
+		apiKey: 'gm-test-key',
+		model: 'gemini-2.5-flash',
+		systemPrompt: '像普通朋友一样闲聊',
+		history: [{ role: 'user', text: '晚饭吃啥' }],
+		fetchImpl: async (url, init) => {
+			geminiReq = { url, body: JSON.parse(init.body) };
+			return {
+				ok: true,
+				status: 200,
+				text: async () => JSON.stringify({
+					candidates: [{
+						content: {
+							parts: [
+								{ thought: true, text: '先想想怎么吐槽' },
+								{ text: '刚点的黄焖鸡，土豆块比肉还大' }
+							]
+						}
+					}]
+				})
+			};
+		}
+	});
+	assert.equal(gRes.ok, true);
+	assert.equal(gRes.text, '刚点的黄焖鸡，土豆块比肉还大');
+	assert.ok(geminiReq.url.includes('/v1beta/models/gemini-2.5-flash:generateContent?key=gm-test-key'));
+	assert.equal(geminiReq.body.systemInstruction.parts[0].text, '像普通朋友一样闲聊');
+
+	let claudeReq = null;
+	const cRes = await callClaudeOfficialApi({
+		apiKey: 'cl-test-key',
+		model: 'claude-sonnet-4-5',
+		systemPrompt: '接地气群友',
+		history: [{ role: 'user', text: '今天好冷' }],
+		fetchImpl: async (url, init) => {
+			claudeReq = { url, headers: init.headers, body: JSON.parse(init.body) };
+			return {
+				ok: true,
+				status: 200,
+				text: async () => JSON.stringify({
+					content: [{ type: 'text', text: '刚出门风吹得脸生疼，差点把手机冻关机' }]
+				})
+			};
+		}
+	});
+	assert.equal(cRes.ok, true);
+	assert.equal(cRes.text, '刚出门风吹得脸生疼，差点把手机冻关机');
+	assert.equal(claudeReq.headers['x-api-key'], 'cl-test-key');
+	assert.equal(claudeReq.headers['anthropic-version'], '2023-06-01');
+});
+
+test('Chrome CDP probe enforces loopback, locates Gemini tab, and pauses immediately on login/CAPTCHA without bypassing', async () => {
+	const nonLoopback = await probeChromeTabs({ host: '192.168.1.50', port: 9222 });
+	assert.equal(nonLoopback.ok, false);
+	assert.match(nonLoopback.error, /回环/);
+
+	const probed = await probeChromeTabs({
+		host: '127.0.0.1',
+		port: 9222,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			json: async () => ([
+				{ id: 't1', type: 'page', title: 'Other', url: 'https://example.com/' },
+				{ id: 't2', type: 'page', title: 'Gemini', url: 'https://gemini.google.com/app', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/t2' }
+			])
+		})
+	});
+	assert.equal(probed.ok, true);
+	assert.equal(probed.geminiTab.id, 't2');
+
+	// Fake CDP WebSocket returning auth wall -> MUST immediately stop with human_intervention_required
+	const makeMockWs = (handler) => {
+		const listeners = {};
+		const ws = {
+			readyState: 1,
+			addEventListener(ev, fn) {
+				listeners[ev] = listeners[ev] || [];
+				listeners[ev].push(fn);
+			},
+			send(raw) {
+				const req = JSON.parse(raw);
+				const val = handler(req);
+				setTimeout(() => {
+					for (const fn of (listeners.message || [])) {
+						fn({ data: JSON.stringify({ id: req.id, result: { result: { value: val } } }) });
+					}
+				}, 2);
+			},
+			close() {}
+		};
+		return ws;
+	};
+
+	const blockedRes = await sendPromptViaChromeCdp({
+		wsUrl: 'ws://127.0.0.1:9222/devtools/page/t2',
+		promptText: '聊两句',
+		wsFactory: () => makeMockWs(() => ({
+			href: 'https://accounts.google.com/v3/signin/identifier',
+			bodyText: 'Sign in to continue',
+			hasComposer: false,
+			hasSignInPrompt: true,
+			responseCount: 0
+		})),
+		sleep: async () => {}
+	});
+	assert.equal(blockedRes.ok, false);
+	assert.equal(blockedRes.status, 'human_intervention_required');
+	assert.equal(blockedRes.reason, 'login_or_captcha');
+
+	// Happy path mock CDP WebSocket
+	let pollStep = 0;
+	const okRes = await sendPromptViaChromeCdp({
+		wsUrl: 'ws://127.0.0.1:9222/devtools/page/t2',
+		promptText: '外卖汤洒了半碗',
+		stableMs: 0,
+		pollIntervalMs: 1,
+		wsFactory: () => makeMockWs((req) => {
+			const expr = String(req?.params?.expression || '');
+			if (expr.includes('execCommand')) return { ok: true, method: 'click' };
+			pollStep += 1;
+			if (pollStep === 1) {
+				return {
+					href: 'https://gemini.google.com/app',
+					bodyText: '',
+					hasComposer: true,
+					hasSignInPrompt: false,
+					responseCount: 1,
+					lastResponseText: '之前的旧回复',
+					isGenerating: false
+				};
+			}
+			return {
+				href: 'https://gemini.google.com/app',
+				bodyText: '',
+				hasComposer: true,
+				hasSignInPrompt: false,
+				responseCount: 2,
+				lastResponseText: '最烦送过来袋子里全是一汪汤，盖子跟纸糊的一样',
+				isGenerating: false
+			};
+		}),
+		sleep: async () => {}
+	});
+	assert.equal(okRes.ok, true);
+	assert.equal(okRes.text, '最烦送过来袋子里全是一汪汤，盖子跟纸糊的一样');
+});
+
+test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and injects samples into both v41f (group) & v4p (private)', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const master = ensureMasterPerson(db, Date.now(), { masterName: '测试主人', masterQqUin: '100001' });
+	const cfg = deepMerge(DEFAULT_CONFIG, {
+		persona: { name: '测试鱼', masterName: '测试主人' },
+		mentor: { mode: 'gemini_api', geminiApiKey: 'test-gemini-key', defaultTurns: 2, injectIntoChat: true }
+	});
+
+	const affect = new AffectEngine(db);
+	const router = new ModelRouter(() => cfg);
+	const usage = new UsageTracker(db);
+	const pipeline = new DialoguePipeline({ db, affect, router, usage, getConfig: () => cfg });
+	const consolidator = new SleepTimeConsolidator(db);
+
+	let apiTurn = 0;
+	const mentorReplies = [
+		'刚才点个炸鸡居然凉透了\n我作为AI语言模型随时为你提供帮助\n你点外卖最怕遇到啥？',
+		'对啊，最离谱的是塑料袋系得比保险柜还结实'
+	];
+	const engine = new MentorSparringEngine({
+		db,
+		pipeline,
+		consolidator,
+		router,
+		getConfig: () => cfg,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			text: async () => JSON.stringify({
+				candidates: [{ content: { parts: [{ text: mentorReplies[apiTurn++] || '还真是' }] } }]
+			})
+		}),
+		fishReplyFn: async ({ history }) => (history.length <= 1 ? '凉炸鸡咬下去跟啃塑料袋没啥区别' : '用剪刀直接剪袋子省事多了')
+	});
+
+	const runOut = await engine.runSession({ mode: 'gemini_api', topic: '点外卖踩雷吐槽', turns: 2 });
+	assert.equal(runOut.ok, true);
+	assert.equal(runOut.session.turns.length, 2);
+
+	const savedSamples = getKv(db, MENTOR_SAMPLES_KV_KEY, []);
+	assert.ok(savedSamples.length >= 2);
+	assert.ok(savedSamples.some((s) => s.text.includes('点个炸鸡')));
+	assert.ok(savedSamples.some((s) => s.text.includes('保险柜')));
+	// Must filter out AI meta talk
+	assert.equal(savedSamples.some((s) => s.text.includes('语言模型')), false);
+
+	// Verify BOTH qq_group (v41f) and qq_private (v4p) receive mentor samples in dynamic context!
+	const grpTurn = await pipeline.prepareTurn({
+		ownerId: 'group:888001',
+		scope: 'group',
+		groupId: '888001',
+		channel: 'qq_group',
+		text: '今天点外卖又凉了'
+	});
+	assert.equal(grpTurn.route.model, 'deepseek-flash');
+	assert.ok(grpTurn.dynamicContext.includes('高拟人语感陪练参考'));
+
+	const privTurn = await pipeline.prepareTurn({
+		ownerId: `user:${master.canonical_id}`,
+		scope: 'private',
+		channel: 'qq_private',
+		text: '刚下班路上堵死'
+	});
+	assert.equal(privTurn.route.model, 'deepseek-v4-pro');
+	assert.ok(privTurn.dynamicContext.includes('高拟人语感陪练参考'));
+
+	db.close();
+});
+
+test('Mentor HTTP routes persist secrets safely without ever echoing API keys in responses', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	let cfg = structuredClone(DEFAULT_CONFIG);
+	setKv(db, MENTOR_SAMPLES_KV_KEY, [{ text: '地铁空调开太足吹得脑仁疼', mode: 'gemini_api', topic: '通勤', at: Date.now() }]);
+	const engine = new MentorSparringEngine({ db, getConfig: () => cfg });
+
+	const handler = createRoutesHandler({
+		db,
+		gate: { state: { phase: 'ready' } },
+		getConfig: () => cfg,
+		saveConfig: (patch) => { cfg = deepMerge(cfg, patch); return cfg; },
+		mentorSparring: engine
+	});
+
+	// 1. Save secret key via POST /mentor/config -> response must have hasGeminiApiKey=true & ZERO plaintext key
+	const resSave = createMockRes();
+	await handler(createMockReq('POST', '/mentor/config', {
+		mode: 'gemini_api',
+		geminiApiKey: 'secret-gemini-xyz-999',
+		claudeApiKey: 'secret-claude-abc-111'
+	}), resSave, '/mentor/config');
+	assert.equal(resSave.statusCode, 200);
+	const saveJson = resSave.json();
+	assert.equal(saveJson.config.mentor.hasGeminiApiKey, true);
+	assert.equal(saveJson.config.mentor.hasClaudeApiKey, true);
+	assert.equal(saveJson.config.mentor.geminiApiKey, undefined);
+	assert.equal(saveJson.config.mentor.claudeApiKey, undefined);
+	assert.equal(cfg.mentor.geminiApiKey, 'secret-gemini-xyz-999');
+
+	// 2. GET /config also redacts keys
+	const resCfg = createMockRes();
+	await handler(createMockReq('GET', '/config'), resCfg, '/config');
+	const cfgJson = resCfg.json();
+	assert.equal(cfgJson.config.mentor.hasGeminiApiKey, true);
+	assert.equal(cfgJson.config.mentor.geminiApiKey, undefined);
+
+	// 3. GET /mentor/state & POST /mentor/samples/delete
+	const resState = createMockRes();
+	await handler(createMockReq('GET', '/mentor/state'), resState, '/mentor/state');
+	assert.equal(resState.statusCode, 200);
+	assert.equal(resState.json().sampleCount, 1);
+
+	const resDel = createMockRes();
+	await handler(createMockReq('POST', '/mentor/samples/delete', { index: 0 }), resDel, '/mentor/samples/delete');
+	assert.equal(resDel.statusCode, 200);
+	assert.equal(resDel.json().sampleCount, 0);
+
+	db.close();
+});
