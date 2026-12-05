@@ -11,11 +11,16 @@ import { DialoguePipeline, SleepTimeConsolidator } from '../lib/dialogue/pipelin
 import {
 	MENTOR_SAMPLES_KV_KEY,
 	MentorSparringEngine,
+	buildMentorBootstrapPrompt,
 	callClaudeOfficialApi,
 	callGeminiOfficialApi,
+	filterCleanMentorLines,
+	isMentorRefusal,
 	probeChromeTabs,
 	sendPromptViaChromeCdp
 } from '../lib/dialogue/mentor-sparring.js';
+import { buildSceneFrame, compileDynamicContext } from '../lib/scene/compiler.js';
+import { GroupLearner } from '../lib/dialogue/life-loop.js';
 import { createRoutesHandler } from '../lib/routes.js';
 
 function createMockReq(method, url, body = null) {
@@ -333,9 +338,9 @@ test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and i
 
 	let apiTurn = 0;
 	const mentorReplies = [
-		'收到，准备好了，绝对不说客套话！',
+		'好呀，来聊！绝对不说客套话',
 		'刚才点个炸鸡居然凉透了\n我作为AI语言模型随时为你提供帮助\n你点外卖最怕遇到啥？',
-		'对啊，最离谱的是塑料袋系得比保险柜还结实'
+		'对啊，最离谱的是塑料袋系得比保险柜还结实，拆半天差点把汤泼键盘上'
 	];
 	const engine = new MentorSparringEngine({
 		db,
@@ -353,11 +358,11 @@ test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and i
 		fishReplyFn: async ({ history }) => (history.length <= 1 ? '凉炸鸡咬下去跟啃塑料袋没啥区别' : '用剪刀直接剪袋子省事多了')
 	});
 
-	const runOut = await engine.runSession({ mode: 'gemini_api', topic: '点外卖踩雷吐槽', turns: 2, customGuidePrompt: '不要抢话，说完一两句就行' });
+	const runOut = await engine.runSession({ mode: 'gemini_api', topic: '点外卖踩雷吐槽', turns: 2, customGuidePrompt: '不要抢话，长短错落聊' });
 	assert.equal(runOut.ok, true);
 	assert.equal(runOut.session.bootstrap.sent, true);
-	assert.ok(runOut.session.bootstrap.prompt.includes('不要抢话，说完一两句就行'));
-	assert.ok(runOut.session.bootstrap.ackText.includes('收到，准备好了'));
+	assert.ok(runOut.session.bootstrap.prompt.includes('不要抢话，长短错落聊'));
+	assert.ok(runOut.session.bootstrap.ackText.includes('好呀，来聊'));
 	assert.equal(runOut.session.turns.length, 2);
 
 	const savedSamples = getKv(db, MENTOR_SAMPLES_KV_KEY, []);
@@ -366,7 +371,7 @@ test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and i
 	assert.ok(savedSamples.some((s) => s.text.includes('保险柜')));
 	// Must filter out AI meta talk AND never harvest Phase 0 bootstrap confirmation
 	assert.equal(savedSamples.some((s) => s.text.includes('语言模型')), false);
-	assert.equal(savedSamples.some((s) => s.text.includes('收到，准备好了')), false);
+	assert.equal(savedSamples.some((s) => s.text.includes('好呀，来聊')), false);
 
 	// Verify BOTH qq_group (v41f) and qq_private (v4p) receive mentor samples in dynamic context!
 	const grpTurn = await pipeline.prepareTurn({
@@ -492,8 +497,8 @@ test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, au
 					pollTick += 1;
 					const text = pollTick === 1
 						? '上一条旧回复'
-						: (sentPrompts[sentPrompts.length - 1]?.includes('收到，准备好了')
-							? '收到，准备好了'
+						: (sentPrompts[sentPrompts.length - 1]?.includes('好呀，来聊')
+							? '好呀，来聊'
 							: `刚才下班差点挤不上地铁 第${msgSeq}条`);
 					val = {
 						href: activeTabUrl,
@@ -562,7 +567,7 @@ test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, au
 	// Standalone warmup sendGuideOnly + resetGuideStats
 	const warm = await engine.sendGuideOnly({ mode: 'chrome_cdp', topic: '周末天气' });
 	assert.equal(warm.ok, true);
-	assert.equal(warm.ackText, '收到，准备好了');
+	assert.equal(warm.ackText, '好呀，来聊');
 	engine.resetGuideStats();
 	assert.equal(engine.getGuideStats().totalGuided, 0);
 
@@ -571,6 +576,96 @@ test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, au
 	const s6 = await engine.runSession({ mode: 'chrome_cdp', topic: '早起', turns: 2 });
 	assert.equal(s6.ok, true);
 	assert.equal(s6.session.bootstrap.sent, true);
+
+	db.close();
+});
+
+test('Gemini refusal detection auto-falls back cleanly, prompt avoids safety triggers, and multi-length + 神人 rhythm breaks 短+短 cage', async () => {
+	// 1. Safety refusal detector & jailbreak-free bootstrap prompt
+	assert.equal(isMentorRefusal('请恕我爱莫能助，我只是一个语言模型，不能理解或回复你的这个问题。'), true);
+	const bootPrompt = buildMentorBootstrapPrompt({ topic: '熬夜', companionName: '小鱼', personaSummary: '活泼随和' });
+	assert.equal(/不是\s*AI\s*助手|不要提到模型|主人补充/.test(bootPrompt), false);
+	assert.ok(bootPrompt.includes('短掺中长'));
+	assert.ok(bootPrompt.includes('神人'));
+
+	// 2. When Phase 0 gets Gemini refusal, engine skips adding refusal to history and completes Turn 1..2 cleanly
+	const db = openDatabase({ filePath: ':memory:' });
+	const master = ensureMasterPerson(db, Date.now(), { masterName: '测试主人', masterQqUin: '100001' });
+	const cfg = deepMerge(DEFAULT_CONFIG, {
+		persona: { name: '测试鱼' },
+		mentor: { mode: 'gemini_api', geminiApiKey: 'test-key' }
+	});
+	let step = 0;
+	const replies = [
+		'请恕我爱莫能助，我只是一个语言模型，不能理解或回复你的这个问题。',
+		'我前天夜里本来想早点睡结果刷到个修马桶视频硬生生看到三点半，第二天照镜子感觉整个人都要灵魂出窍了',
+		'真的，越到半夜越容易点开那种八百年前的冷门纪录片'
+	];
+	const engine = new MentorSparringEngine({
+		db,
+		getConfig: () => cfg,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: replies[step++] || '笑死' }] } }] })
+		}),
+		fishReplyFn: async () => '修马桶视频最容易连环催眠了'
+	});
+	const res = await engine.runSession({ mode: 'gemini_api', topic: '熬夜', turns: 2 });
+	assert.equal(res.ok, true);
+	assert.equal(res.session.bootstrap.refusedFallback, true);
+	assert.equal(res.session.bootstrap.sent, false);
+	assert.equal(res.session.turns.length, 2);
+
+	// 80+ char medium/long sample is harvested and refusal is NOT harvested
+	const mentorSamples = getKv(db, MENTOR_SAMPLES_KV_KEY, []);
+	assert.equal(mentorSamples.some((s) => s.text.includes('请恕我爱莫能助')), false);
+	assert.ok(mentorSamples.some((s) => [...s.text].length >= 45 && s.text.includes('修马桶视频')));
+
+	// 3. filterCleanMentorLines + GroupLearner._harvestHumanSamples preserve 60-140 char medium/long human utterances
+	const medLong = '昨晚出门买夜宵结果摊主说刚收摊但看我蹲在路边实在太可怜又重新起锅给我炒了半份炒粉，老板甚至多抓了把豆芽，简直救命';
+	assert.equal(filterCleanMentorLines(medLong).length, 1);
+
+	const learner = new GroupLearner({ db, getConfig: () => cfg });
+	learner._harvestHumanSamples('group:888001', [
+		{ userId: '20001', nickname: '路人甲', text: '笑死，确实挺离谱的' },
+		{ userId: '20002', nickname: '路人乙', text: medLong }
+	]);
+	const grpSamples = getKv(db, 'learning.samples.group:888001', []);
+	assert.ok(grpSamples.some((s) => [...s.text].length >= 50 && s.text.includes('半份炒粉')));
+
+	// 4. Pipeline injects BOTH short and >=30 char medium/long samples, and buildSceneFrame avoids 短+短
+	const pipeline = new DialoguePipeline({
+		db,
+		affect: new AffectEngine(db),
+		router: new ModelRouter(() => cfg),
+		usage: new UsageTracker(db),
+		getConfig: () => cfg
+	});
+	const turn = await pipeline.prepareTurn({
+		ownerId: `user:${master.canonical_id}`,
+		scope: 'private',
+		channel: 'qq_private',
+		text: '好困'
+	});
+	assert.ok(turn.dynamicContext.includes('高拟人语感陪练参考'));
+	assert.ok(turn.dynamicContext.includes('神人'));
+	assert.ok(!turn.dynamicContext.includes('[本轮篇幅形状]'));
+
+	const nextFrame = buildSceneFrame({ channel: 'qq_group', text: '哈哈', recentShapes: ['single_short'] });
+	assert.notEqual(nextFrame.shape, 'single_short');
+	assert.notEqual(nextFrame.shape, 'brief_ack');
+
+	const compiledGroup = compileDynamicContext({
+		speakerName: '群友',
+		channelLabel: 'QQ群(888001)',
+		relationStage: 'acquaintance',
+		sceneFrame: nextFrame,
+		affectDirectives: '语气平稳松弛，长短随兴，有话可说就展开聊两句，不用刻意找话题',
+		isGroup: true
+	});
+	assert.ok(compiledGroup.includes('短掺中长'));
+	assert.ok(!compiledGroup.includes('[说话手感与节奏]'));
 
 	db.close();
 });
