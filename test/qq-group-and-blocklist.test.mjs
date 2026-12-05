@@ -226,3 +226,54 @@ test('buildGroupAtTextSegments prepends reply or @at before plain text', () => {
 	const s3 = buildGroupAtTextSegments('收到', { replyId: '991', atUserId: '20002' });
 	assert.deepEqual(s3, [{ type: 'reply', data: { id: '991' } }, { type: 'at', data: { qq: '20002' } }, { type: 'text', data: { text: ' ' } }, { type: 'text', data: { text: '收到' } }]);
 });
+
+test('AntiBan merges group bubbles near group_rate_limit, avoids breaker trip on [delivery_unconfirmed], and spares stale short replies', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.qq.enabled = true;
+	cfg.qq.groupsEnabled = true;
+	cfg.qq.allGroups = true;
+	cfg.qq.rateLimitPerGroupPerMin = 4;
+	const dayNow = new Date('2026-06-01T14:00:00').getTime();
+
+	try {
+		const ab = new AntiBanGuard({ db, getConfig: () => cfg, now: () => dayNow });
+
+		// 1. 连续多次 [delivery_unconfirmed] 不应把全局私聊/群聊熔断锁死
+		for (let i = 0; i < 6; i++) {
+			const k = ab.recordSendFailure(new Error('[delivery_unconfirmed] group message delivery was not confirmed: no message receipt'), { chatType: 'group', targetId: '777001' });
+			assert.equal(k, 'unknown');
+		}
+		assert.equal(ab.isTripped(), false);
+
+		// 2. 群聊还剩 1 条每分钟配额时，多条气泡自动合并成 1 条送出
+		ab.recordOutboundSent({ chatType: 'group', targetId: '777001', bubbleCount: 3 });
+		const sent = [];
+		const gw = new QqGateway({
+			db,
+			channel: {
+				connected: true,
+				selfId: '99999',
+				async send(_cid, segs) { sent.push(segs); return String(sent.length); }
+			},
+			antiBan: ab,
+			outbox: new Outbox({ db, channel: { connected: true }, antiBan: ab }),
+			getConfig: () => cfg,
+			delayFn: async () => {},
+			now: () => dayNow
+		});
+		const res = await gw.sendBubbles('group:777001', '777001', ['第一句', '第二句', '第三句'], { chatType: 'group', fastCommand: true });
+		assert.equal(res.sentCount, 1);
+		assert.equal(sent.length, 1);
+		assert.ok(sent[0].some((s) => s.type === 'text' && s.data.text.includes('第一句\n第二句\n第三句')));
+
+		// 3. stale=true 时，<10 字的日常短句不误判跨轮复读
+		ab.noteSentParagraphs('group:777001', ['哈哈哈哈哈']);
+		ab.markTopicStale('group:777001');
+		const rShort = ab.filterCrossTurnRepeats('group:777001', ['哈哈哈哈哈']);
+		assert.deepEqual(rShort.kept, ['哈哈哈哈哈']);
+		gw.stop();
+	} finally {
+		db.close();
+	}
+});

@@ -849,3 +849,166 @@ test('QQ host integration falls back when agents.create rejects reasoningEffort,
 		rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	}
 });
+
+test('fish_speak_voice is allowed in group turns, uses active QQ channel automatically, and group session rotates after 24 turns', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'fish-core-grp-voice-'));
+	const prevDataDir = process.env.FISH_CORE_DATA_DIR;
+	const prevNoAutospawn = process.env.FISH_CORE_NO_AUTOSPAWN;
+	process.env.FISH_CORE_DATA_DIR = dir;
+	process.env.FISH_CORE_NO_AUTOSPAWN = '1';
+
+	const origWs = globalThis.WebSocket;
+	const origFetch = globalThis.fetch;
+	const cleanups = [];
+	const subs = new Set();
+	const createdSessionIds = [];
+	const sentFrames = [];
+	const toolDefs = new Map();
+	let fakeWs = null;
+	let toolExecResult = null;
+	let restrictionsSeen = [];
+
+	globalThis.fetch = async (url) => {
+		if (String(url).includes('/audio/speech')) {
+			return new Response(Buffer.from('ID3toolvoice'), { status: 200 });
+		}
+		return new Response('{}', { status: 200 });
+	};
+	globalThis.WebSocket = class FakeWs {
+		constructor() {
+			fakeWs = this;
+			queueMicrotask(() => { this.onopen?.(); });
+		}
+		send(raw) {
+			const frame = JSON.parse(raw);
+			sentFrames.push(frame);
+			if (frame.action === 'get_login_info') {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: { user_id: '2854196303', nickname: '小鱼' } }) }));
+			} else if (frame.action === 'get_friend_list') {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: [] }) }));
+			} else if (frame.action === 'send_group_msg') {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: { message_id: '9101' } }) }));
+			} else {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: null }) }));
+			}
+		}
+		close() {}
+	};
+
+	const createdAgents = new Map();
+	let turnReplySeq = 0;
+	const makeGroupAgent = (sid) => ({
+		id: sid,
+		model: { current: () => ({ provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'high' }), select: async () => {} },
+		followup() {
+			turnReplySeq += 1;
+			const replyTxt = `群聊第${turnReplySeq}轮回复好耶`;
+			queueMicrotask(async () => {
+				if (!toolExecResult && toolDefs.has('fish_speak_voice')) {
+					toolExecResult = await toolDefs.get('fish_speak_voice').execute({ text: '群里大家晚好呀' });
+				}
+				for (const fn of subs) {
+					fn({ id: sid }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: replyTxt }] } } });
+					fn({ id: sid }, { type: 'turn/end', data: { reason: { kind: 'completed' } } });
+				}
+			});
+		}
+	});
+
+	const fakeCtx = {
+		logger: { info() {}, warn() {}, error() {}, debug() {} },
+		get: (k) => {
+			if (k === 'llm') return { listProviders: () => [{ id: 'deepseek-account', models: ['deepseek-flash'] }] };
+			if (k === 'agentPresets') return { list: async () => [{ id: 'standard' }], mount: async () => {} };
+			return null;
+		},
+		webServer: { register: () => () => {} },
+		tools: {
+			register: (def) => { toolDefs.set(def.name, def); return () => {}; }
+		},
+		on: (ev, fn) => {
+			if (ev === 'session/event') { subs.add(fn); return () => subs.delete(fn); }
+			return () => {};
+		},
+		effect: (fn) => {
+			const d = typeof fn === 'function' ? fn() : null;
+			if (typeof d === 'function') cleanups.push(d);
+			return () => {};
+		},
+		agents: {
+			onSessionStart: () => () => {},
+			get: (sid) => createdAgents.get(sid) ?? null,
+			create: async ({ sessionId, setup }) => {
+				createdSessionIds.push(sessionId);
+				await setup?.({
+					systemPrompt: { section: () => () => {}, context: () => () => {}, suppressRuntimeContext: () => {} },
+					tools: { restrict: (spec) => restrictionsSeen.push(spec.allow) },
+					on: () => () => {}
+				});
+				const ag = makeGroupAgent(sessionId);
+				createdAgents.set(sessionId, ag);
+				return { agent: ag };
+			}
+		}
+	};
+
+	try {
+		await apply(fakeCtx, {
+			qq: {
+				enabled: true,
+				wsUrl: 'ws://127.0.0.1:3001',
+				groupsEnabled: true,
+				allGroups: true,
+				groupMentionOnly: true,
+				rateLimitPerGroupPerMin: 60,
+				masterQqUin: '100001',
+				debounceMinMs: 0,
+				debounceMaxMs: 0,
+				offlineSyncOnConnect: false,
+				markReadOnReply: false,
+				typingIndicator: false
+			},
+			media: { voice: { enabled: true, speak: 'sometimes' } }
+		});
+		await new Promise((r) => setTimeout(r, 25));
+
+		// 连续跑完 25 轮（跨过 GROUP_SESSION_MAX_TURNS=24）
+		for (let i = 1; i <= 25; i++) {
+			const targetTextCalls = sentFrames.filter((f) => f.action === 'send_group_msg' && f.params?.message?.some((s) => s.type === 'text')).length + 1;
+			fakeWs.onmessage({
+				data: JSON.stringify({
+					post_type: 'message',
+					message_type: 'group',
+					group_id: '777555',
+					message_id: `gm-${i}`,
+					user_id: '200002',
+					time: Math.floor(Date.now() / 1000),
+					sender: { user_id: '200002', nickname: '群友小王' },
+					message: [{ type: 'at', data: { qq: '2854196303' } }, { type: 'text', data: { text: ` 测试群话第${i}轮` } }]
+				})
+			});
+			const waitEnd = Date.now() + 3000;
+			while (Date.now() < waitEnd && sentFrames.filter((f) => f.action === 'send_group_msg' && f.params?.message?.some((s) => s.type === 'text')).length < targetTextCalls) {
+				await new Promise((r) => setTimeout(r, 5));
+			}
+		}
+
+		const parsedToolOut = JSON.parse(toolExecResult || '{}');
+		assert.equal(parsedToolOut.ok, true, 'fish_speak_voice without explicit channelId must send to active group channel');
+		assert.equal(parsedToolOut.channelId, 'group:777555');
+		assert.ok(restrictionsSeen[0].includes('fish_speak_voice'));
+		assert.ok(sentFrames.some((f) => f.action === 'send_group_msg' && Array.isArray(f.params?.message) && f.params.message.some((s) => s.type === 'record')));
+		assert.equal(createdSessionIds.length, 2, 'group session must automatically rotate into a fresh session after 24 turns');
+	} finally {
+		globalThis.WebSocket = origWs;
+		globalThis.fetch = origFetch;
+		for (const c of [...cleanups].reverse()) {
+			try { const u = c(); if (typeof u === 'function') u(); } catch { /* ignore */ }
+		}
+		if (prevDataDir === undefined) delete process.env.FISH_CORE_DATA_DIR;
+		else process.env.FISH_CORE_DATA_DIR = prevDataDir;
+		if (prevNoAutospawn === undefined) delete process.env.FISH_CORE_NO_AUTOSPAWN;
+		else process.env.FISH_CORE_NO_AUTOSPAWN = prevNoAutospawn;
+		rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+	}
+});

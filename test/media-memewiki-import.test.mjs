@@ -335,3 +335,74 @@ test('MemeWikiStore supports usage/origin/summary editing and reopen()', () => {
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('VoiceManager falls back to /v1/audio/speech on 404 and QqGateway downgrades failing record sends to plain text without tripping AntiBan', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = {
+		models: { strategy: 'flash_only', flashModel: 'deepseek-flash' },
+		qq: { enabled: true, masterQqUin: '100001', debounceMinMs: 0, debounceMaxMs: 0, quietHours: { enabled: false }, typingIndicator: false, markReadOnReply: false },
+		media: { voice: { enabled: true, ttsBaseURL: 'http://127.0.0.1:9881', sttBaseURL: 'http://127.0.0.1:9882', speak: 'mirror', maxChars: 40 } }
+	};
+
+	const fetchedUrls = [];
+	const vmMgr = new VoiceManager({
+		db,
+		getConfig: () => cfg,
+		fetchImpl: async (url) => {
+			fetchedUrls.push(url);
+			if (url.endsWith('/audio/transcriptions')) return new Response(JSON.stringify({ text: '听见没' }), { status: 200 });
+			if (url === 'http://127.0.0.1:9881/audio/speech') return new Response('not found', { status: 404 });
+			if (url === 'http://127.0.0.1:9881/v1/audio/speech') return new Response(Buffer.from('ID3fallbackv1'), { status: 200 });
+			return new Response('{}', { status: 200 });
+		}
+	});
+
+	// 1. /v1/audio/speech 404 fallback + truncate option
+	const ttsBytes = await vmMgr.synthesize('这是一句很长很长的话用来测试超时或者截断发送语音能力看能不能顺利工作。', { truncate: true });
+	assert.ok(ttsBytes && ttsBytes.length > 0);
+	assert.ok(fetchedUrls.includes('http://127.0.0.1:9881/v1/audio/speech'));
+
+	// 2. mirror inbound voice & downgrade failing record segment to text without tripping breaker
+	const sentSegs = [];
+	const channel = {
+		selfId: '999999',
+		async send(_cid, segs) {
+			sentSegs.push(segs);
+			if (segs.some((s) => s.type === 'record')) {
+				throw new Error('encodeSilk failed: ffmpegAddon missing');
+			}
+			return 'm-txt-fallback';
+		},
+		async call(action) {
+			if (action === 'get_record') return { base64: Buffer.from('ID3voicein').toString('base64') };
+			return {};
+		}
+	};
+	const antiBan = new AntiBanGuard({ db, getConfig: () => cfg });
+	const outbox = new Outbox({ db, channel, antiBan });
+	const pipeline = new DialoguePipeline({ db, affect: new AffectEngine(db), router: new ModelRouter(() => cfg), usage: new UsageTracker(db), embedder: null, worker: null, getConfig: () => cfg });
+	const gw = new QqGateway({
+		db, channel, antiBan, outbox, pipeline, digester: null, consolidator: null,
+		voiceManager: vmMgr,
+		getConfig: () => cfg,
+		delayFn: async () => {},
+		generateReplyFn: async () => '听清啦我现在就回你'
+	});
+
+	await gw.handleRawEvent({
+		post_type: 'message',
+		message_type: 'private',
+		user_id: 100001,
+		message_id: 202,
+		sender: { nickname: '测试主人' },
+		message: [{ type: 'record', data: { file: 'in.amr' } }]
+	});
+
+	assert.equal(sentSegs.length, 2);
+	assert.equal(sentSegs[0][0].type, 'record');
+	assert.equal(sentSegs[1].some((s) => s.type === 'text' && s.data.text.includes('听清啦我现在就回你')), true);
+	assert.equal(antiBan.isTripped(), false, 'failing record send must degrade cleanly without tripping breaker');
+	assert.match(vmMgr.lastError, /ffmpegAddon missing/);
+	gw.stop();
+	db.close();
+});

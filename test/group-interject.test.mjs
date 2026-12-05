@@ -441,3 +441,33 @@ test('QqGateway enforces quietHours, fishShield bot exclusion, and multi-member 
 		db.close();
 	}
 });
+
+test('GroupInterjectController passes object route from router and resolves person display_name across user: prefix', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const now = Date.now();
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.qq.groupInterject = { enabled: true, minIntervalMin: 1, maxIntervalMin: 1, minBurstReplies: 5, maxBurstReplies: 10, sessionIdleMin: 10, minJoinProbability: 0.2 };
+	db.prepare("INSERT INTO person (canonical_id, display_name, qq_uin, is_master, relation_stage, created_at, updated_at) VALUES ('qq_771122', '奶茶同学', '771122', 0, 'acquaintance', ?, ?)").run(now, now);
+	db.prepare("INSERT INTO event_ledger (id, session_id, channel_id, owner_id, role, content, msg_id, created_at) VALUES ('ev-1', 'group:660011', 'group:660011', 'user:qq_771122', 'user', '今晚喝奶茶吗', 'm1', ?)").run(now);
+
+	let seenArgs = null;
+	const router = new ModelRouter(() => cfg);
+	const ctrl = new GroupInterjectController({
+		db,
+		router,
+		getConfig: () => cfg,
+		now: () => now + 5000,
+		random: () => 0.1,
+		completeFn: async (args) => {
+			seenArgs = args;
+			return { ok: true, text: JSON.stringify({ valueAdd: '接奶茶话题', joinProbability: 0.85, suggestedTurns: 6, reason: 'ok' }) };
+		}
+	});
+	ctrl.forceCheckWindowNow('660011');
+	const res = await ctrl.evaluateIncoming({ groupId: '660011', channelId: 'group:660011', msg: { text: '去哪家' }, person: { display_name: '奶茶同学' } });
+	assert.equal(res.allow, true);
+	assert.equal(typeof seenArgs.route, 'object');
+	assert.equal(seenArgs.route.reasoningEffort, 'off');
+	assert.match(seenArgs.prompt, /奶茶同学: 今晚喝奶茶吗/);
+	db.close();
+});

@@ -330,3 +330,18 @@ test('SnowLumaChannel handles status=async, friendsLoaded=false, wsUrl port toke
 	gw.stop();
 	db.close();
 });
+
+test('SnowLumaChannel.send expands timeout to 45s for record media and normalizes bare user IDs', async () => {
+	const callOpts = [];
+	const ch = new SnowLumaChannel({
+		getConfig: () => ({ wsUrl: 'ws://127.0.0.1:3001', accessToken: 'tok' })
+	});
+	ch.call = async (action, params, timeoutMs) => {
+		callOpts.push({ action, params, timeoutMs });
+		return { message_id: '777' };
+	};
+	await ch.send('100001', [{ type: 'record', data: { file: 'base64://abc' } }]);
+	assert.equal(callOpts[0].action, 'send_private_msg');
+	assert.equal(callOpts[0].params.user_id, 100001);
+	assert.equal(callOpts[0].timeoutMs, 45_000);
+});
