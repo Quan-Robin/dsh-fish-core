@@ -11,7 +11,7 @@ DSH Native Session (Win/Linux/macOS/DSH-GO) / QQ (SnowLuma or Remote OneBot 11)
 [lib/host/platform.js + config.js]           ← 四端自动探测 (Win/Linux/macOS/Android DSH-GO) + 可选向量/媒体开关
         │
         ▼
-[lib/channels/anti-ban.js + fish-shield.js]  ← 防封限流熔断 / 拟人度放行 / 阿风联动 / 群插话节奏控制
+[lib/channels/anti-ban.js + fish-shield.js]  ← 防封限流熔断 / 拟人度放行 / 按群自定义第三方判别助手联动 / 群插话节奏控制
         │
         ▼
 [lib/host/adapter.js + lib/persona/presets.js] ← 静态鲸鱼娘/自定义人格 section + 人格创作模式动态向导 + 双轨预压缩

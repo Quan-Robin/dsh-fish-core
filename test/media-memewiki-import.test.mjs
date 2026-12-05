@@ -143,11 +143,15 @@ test('QqGateway integrates voice record inbound/outbound with text fallback', as
 			return {};
 		}
 	};
+	let sttCalled = false;
 	const vmMgr = new VoiceManager({
 		db,
 		getConfig: () => cfg,
 		fetchImpl: async (url) => {
-			if (url.endsWith('/audio/transcriptions')) return new Response(JSON.stringify({ text: '在干嘛呢' }), { status: 200 });
+			if (url.endsWith('/audio/transcriptions')) {
+				sttCalled = true;
+				return new Response(JSON.stringify({ text: '在干嘛呢' }), { status: 200 });
+			}
 			if (url.endsWith('/audio/speech')) return new Response(Buffer.from('ID3voiceout'), { status: 200 });
 			return new Response('{}', { status: 200 });
 		}
@@ -172,6 +176,7 @@ test('QqGateway integrates voice record inbound/outbound with text fallback', as
 		message: [{ type: 'record', data: { file: 'abc.amr' } }]
 	});
 
+	assert.equal(sttCalled, true, 'inbound QQ record segment must trigger STT');
 	assert.equal(sentPayloads.length, 1);
 	assert.equal(sentPayloads[0][0].type, 'record');
 	assert.match(sentPayloads[0][0].data.file, /^base64:\/\//);

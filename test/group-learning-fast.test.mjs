@@ -259,3 +259,78 @@ test('FishShield detects modern AI fish patterns, persists suspicion across rest
 	}
 });
 
+test('GroupLearner advances cursor in distillScope, breaks fish_ratio>=0.7 deadlock, auto-drains backlog in tickDue, and fast-forwards noise batches', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.qq.groupBlockList = ['999999'];
+	cfg.learning.batchTriggerLines = 4;
+	cfg.learning.minIntervalSec = 0;
+	let nowTs = Date.now();
+	const fishShield = new FishShield({ db, getConfig: () => cfg, now: () => nowTs });
+	const slang = new SlangStore(db, { now: () => nowTs });
+
+	let llmCalls = 0;
+	let nextFishRatio = 0.1;
+	const learner = new GroupLearner({
+		db,
+		slangStore: slang,
+		fishShield,
+		getConfig: () => cfg,
+		now: () => nowTs,
+		completeFn: async () => {
+			llmCalls += 1;
+			return {
+				ok: true,
+				text: JSON.stringify({
+					fish_ratio: nextFishRatio,
+					style: '',
+					terms: [],
+					expressions: [],
+					memories: [],
+					suspectedBots: nextFishRatio >= 0.7 ? [{ speakerName: '水鱼A', confidence: 0.95, reason: '纯AI' }] : []
+				})
+			};
+		}
+	});
+
+	try {
+		// 1. 实时观察 + ledger 入账，distillScope 应顺便推进 cursor，且 fish_ratio=0.95 不再死锁
+		nextFishRatio = 0.95;
+		for (let i = 1; i <= 4; i++) {
+			nowTs += 10;
+			recordEvent(db, { sessionId: 'group:880088', channelId: 'group:880088', ownerId: 'user:qq_700001', role: 'user', content: `真人吐槽第${i}条哈哈哈哈`, now: nowTs });
+			learner.observe({ chatType: 'group', groupId: '880088', userId: '700001', nickname: '水鱼A', text: `真人吐槽第${i}条哈哈哈哈`, at: nowTs });
+		}
+		const distRes = await learner.distillScope('group:880088', { clearAfter: true });
+		assert.equal(distRes.ok, true);
+		assert.equal(distRes.skippedHighFishRatio, true);
+		assert.equal(learner.getBufferedLines('group:880088').length, 0);
+		assert.equal(learner.detailedStats().scopes.find((s) => s.groupId === '880088')?.unlearnedEvents, 0);
+
+		// 2. 纯图片/水聊积压 + 后续真实历史消息 -> tickDue 自动快进纯水聊批并消化真实历史消息
+		nextFishRatio = 0.1;
+		for (let i = 1; i <= 12; i++) {
+			recordEvent(db, { sessionId: 'group:880089', channelId: 'group:880089', ownerId: 'user:qq_700002', role: 'user', content: '【图片】', now: nowTs + 1000 + i });
+		}
+		for (let i = 1; i <= 3; i++) {
+			recordEvent(db, { sessionId: 'group:880089', channelId: 'group:880089', ownerId: 'user:qq_700002', role: 'user', content: `今天下班一起去吃火锅吗第${i}句`, now: nowTs + 2000 + i });
+		}
+		// 屏蔽群 999999 的历史不计入待补学积压
+		recordEvent(db, { sessionId: 'group:999999', channelId: 'group:999999', ownerId: 'user:qq_700003', role: 'user', content: '屏蔽群的历史发言消息啦', now: nowTs + 3000 });
+
+		const beforeStats = learner.detailedStats();
+		const sBlocked = beforeStats.scopes.find((s) => s.groupId === '999999');
+		assert.equal(sBlocked.blocked, true);
+		assert.equal(sBlocked.unlearnedEvents, 0);
+
+		const tickRes = await learner.tickDue();
+		assert.equal(tickRes.backfilled, 1);
+		assert.ok(llmCalls >= 2);
+		const afterStats = learner.detailedStats();
+		const s89 = afterStats.scopes.find((s) => s.groupId === '880089');
+		assert.equal(s89.unlearnedEvents, 0);
+	} finally {
+		db.close();
+	}
+});
+

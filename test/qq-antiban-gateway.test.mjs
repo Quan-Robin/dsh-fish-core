@@ -7,7 +7,7 @@ import { normalizeMessageEvent } from '../lib/channels/onebot.js';
 import { AntiBanGuard, classifySendError } from '../lib/channels/anti-ban.js';
 import { Outbox } from '../lib/channels/outbox.js';
 import { QqGateway } from '../lib/channels/qq-gateway.js';
-import { OneBotError } from '../lib/channels/snowluma.js';
+import { OneBotError, SnowLumaChannel } from '../lib/channels/snowluma.js';
 import { AffectEngine } from '../lib/affect/engine.js';
 import { ModelRouter, UsageTracker } from '../lib/models/router.js';
 import { DialoguePipeline } from '../lib/dialogue/pipeline.js';
@@ -272,6 +272,61 @@ test('QQ Gateway supports markRead, setTyping(1->0), friend_recall cancellation,
 	const faceRes = await gw.sendCustomFaceBubble('private:10001', '10001', 'emoji-abc', { isMaster: true });
 	assert.equal(faceRes.sent, true);
 
+	gw.stop();
+	db.close();
+});
+
+test('SnowLumaChannel handles status=async, friendsLoaded=false, wsUrl port token lookup, and QqGateway strips failing replyTo without tripping breaker', async () => {
+	let tokenPortQueried = null;
+	const ch = new SnowLumaChannel({
+		getConfig: () => ({ wsUrl: 'ws://127.0.0.1:4105', accessToken: '' }),
+		findToken: ({ port }) => { tokenPortQueried = port; return { token: 'tok-port' }; }
+	});
+	ch.prefetchToken();
+	assert.equal(tokenPortQueried, 4105);
+	assert.equal(ch.isFriend('999888'), true, 'must allow before friends list finishes loading');
+
+	// status: 'async' should resolve rather than reject
+	let resolvedData = null;
+	ch.connected = true;
+	ch.ws = {
+		send(raw) {
+			const frame = JSON.parse(raw);
+			queueMicrotask(() => {
+				ch.handleFrame(JSON.stringify({ echo: frame.echo, status: 'async', retcode: 0, data: { queued: true } }));
+			});
+		}
+	};
+	resolvedData = await ch.call('send_private_msg', { user_id: 100001 });
+	assert.deepEqual(resolvedData, { queued: true });
+
+	// replyTo failure downgrades to plain send without counting failure or tripping breaker
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.qq.enabled = true;
+	cfg.qq.masterQqUin = '100001';
+	cfg.qq.quietHours.enabled = false;
+	const antiBan = new AntiBanGuard({ db, getConfig: () => cfg });
+	const outbox = new Outbox({ db, channel: ch, antiBan });
+	const sentSegs = [];
+	ch.send = async (_cid, segs) => {
+		sentSegs.push(segs);
+		if (segs.some((s) => s.type === 'reply')) {
+			throw new OneBotError('message reply target invalid (retcode 100)', { retcode: 100 });
+		}
+		return 'm-ok-2';
+	};
+	const gw = new QqGateway({
+		db, channel: ch, antiBan, outbox,
+		pipeline: null, getConfig: () => cfg, delayFn: async () => {}
+	});
+	const res = await gw.sendBubbles('private:100001', '100001', ['我在呀'], { isMaster: true, replyTo: 'expired-999' });
+	assert.equal(res.sentCount, 1);
+	assert.equal(sentSegs.length, 2);
+	assert.equal(sentSegs[0].some((s) => s.type === 'reply'), true);
+	assert.equal(sentSegs[1].some((s) => s.type === 'reply'), false);
+	assert.equal(antiBan.isTripped(), false);
+	assert.ok(gw.diagnostics().lastOutboundAt > 0);
 	gw.stop();
 	db.close();
 });

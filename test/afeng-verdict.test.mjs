@@ -272,10 +272,10 @@ test('QqGateway intercepts Afeng verdicts end-to-end (ignoring spoofs, purging A
 		});
 		assert.equal(fishShield.isShielded('501001'), null);
 
-		// 1. Real Afeng declares 501001 human with 80 samples -> auto whitelist + async dedicated learn + never reply to Afeng
+		// 1. Real detector declares 501001 human with 80 samples -> auto whitelist + async dedicated learn + never reply to detector
 		const resHuman = await gateway.handleRawEvent({
 			post_type: 'message', message_type: 'group', group_id: '880001', user_id: '990001',
-			self_id: '99999', message_id: 'af-1', sender: { nickname: '阿风' },
+			self_id: '99999', message_id: 'af-1', sender: { nickname: '自定义判别助手' },
 			message: [
 				{ type: 'at', data: { qq: '501001' } },
 				{ type: 'text', data: { text: '\n采样消息量：80\nAI味占比分：42%\nAI味平均分：55%\nAI相似度分：31%\n最终鉴定为：human' } }
@@ -287,10 +287,10 @@ test('QqGateway intercepts Afeng verdicts end-to-end (ignoring spoofs, purging A
 		await new Promise((r) => setTimeout(r, 40));
 		assert.ok(slang.listScoped({ scope: 'group:880001' }).some((t) => t.term === '逆大天'));
 
-		// 2. Real Afeng declares 501002 AI -> shielded immediately AND purged from groupLearner buffer
+		// 2. Real detector declares 501002 AI -> shielded immediately AND purged from groupLearner buffer
 		const resAi = await gateway.handleRawEvent({
 			post_type: 'message', message_type: 'group', group_id: '880001', user_id: '990001',
-			self_id: '99999', message_id: 'af-2', sender: { nickname: '阿风' },
+			self_id: '99999', message_id: 'af-2', sender: { nickname: '自定义判别助手' },
 			message: [
 				{ type: 'at', data: { qq: '501002' } },
 				{ type: 'text', data: { text: '\n采样消息量：30\nAI味占比分：80%\nAI相似度分：76%\n最终鉴定为：AI' } }
@@ -300,10 +300,10 @@ test('QqGateway intercepts Afeng verdicts end-to-end (ignoring spoofs, purging A
 		assert.ok(fishShield.isShielded('501002'));
 		assert.equal(groupLearner.getBufferedLines('group:880001').some((l) => l.userId === '501002'), false);
 
-		// 3. Real Afeng declares 501003 select AI -> enters listSuspected
+		// 3. Real detector declares 501003 select AI -> enters listSuspected
 		const resSelect = await gateway.handleRawEvent({
 			post_type: 'message', message_type: 'group', group_id: '880001', user_id: '990001',
-			self_id: '99999', message_id: 'af-3', sender: { nickname: '阿风' },
+			self_id: '99999', message_id: 'af-3', sender: { nickname: '自定义判别助手' },
 			message: [
 				{ type: 'at', data: { qq: '501003' } },
 				{ type: 'text', data: { text: '\n采样消息量：60\nAI味占比分：60%\nAI相似度分：52%\n最终鉴定为：select AI' } }
@@ -327,6 +327,56 @@ test('QqGateway intercepts Afeng verdicts end-to-end (ignoring spoofs, purging A
 		assert.equal(routeLearn.data.ok, true);
 	} finally {
 		gateway.stop();
+		db.close();
+	}
+});
+
+test('Detector default config has zero hardcoded bot names and supports per-group groupRules overrides', () => {
+	assert.deepEqual(DEFAULT_CONFIG.learning.afengDetector.assistantUins, []);
+	assert.deepEqual(DEFAULT_CONFIG.learning.afengDetector.assistantNames, []);
+	assert.deepEqual(DEFAULT_CONFIG.learning.afengDetector.groupRules, {});
+
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.learning.afengDetector = {
+		enabled: true,
+		assistantUins: ['990001'],
+		assistantNames: [],
+		minHumanSamples: 50,
+		autoLearnVerifiedHuman: true,
+		groupRules: {
+			'880010': {
+				enabled: true,
+				assistantUins: ['990010'],
+				assistantNames: ['群管助手B'],
+				minHumanSamples: 20,
+				autoLearnVerifiedHuman: true
+			},
+			'880020': {
+				enabled: false,
+				assistantUins: ['990001'],
+				assistantNames: ['群管助手B']
+			}
+		}
+	};
+	const shield = new FishShield({ db, getConfig: () => cfg });
+	try {
+		assert.equal(shield.isAfengAssistant({ userId: '123456', nickname: '任意路人', groupId: '880099' }), false);
+		assert.equal(shield.isAfengAssistant({ userId: '990010', nickname: 'X', groupId: '880010' }), true);
+		assert.equal(shield.isAfengAssistant({ userId: '990099', nickname: '群管助手B', groupId: '880010' }), true);
+		assert.equal(shield.isAfengAssistant({ userId: '990010', nickname: 'X', groupId: '880099' }), false);
+		assert.equal(shield.isAfengAssistant({ userId: '990001', nickname: '群管助手B', groupId: '880020' }), false);
+
+		// 群 880010 自定义最小采样数 20 生效（25 条即可放行，而不受全局 50 条限制）
+		const r = shield.applyAfengVerdict({
+			targetUin: '502001',
+			groupId: '880010',
+			sampleCount: 25,
+			verdict: 'human',
+			rawVerdict: 'human'
+		});
+		assert.equal(r.action, 'whitelisted_and_learn');
+	} finally {
 		db.close();
 	}
 });

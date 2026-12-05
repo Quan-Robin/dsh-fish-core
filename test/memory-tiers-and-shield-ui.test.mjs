@@ -155,7 +155,7 @@ test('inspector and shield routes expose tier filtering, rebalance, and categori
 	const fishShield = new FishShield({ db, getConfig });
 	fishShield.shieldManual('10001', { nickname: '复读机一号', groupId: '999', reason: '刷屏菜单Bot' });
 	fishShield.allowHighHumanlike('10002', { nickname: 'GLM示例鱼', groupId: '999', reason: '高拟人放行' });
-	fishShield.whitelistHuman('10003', { nickname: '群友小张', groupId: '999', reason: '阿风鉴定 human (采样60)' });
+	fishShield.whitelistHuman('10003', { nickname: '群友小张', groupId: '999', reason: '外部判别助手鉴定 human (采样60)' });
 
 	const now = 1_760_000_000_000;
 	addMemory(db, { ownerId: 'user:master', scope: 'private', kind: 'fact', content: '人工偏低重要度的临时印象记录', importance: 0.65, now });

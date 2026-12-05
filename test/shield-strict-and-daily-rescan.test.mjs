@@ -464,7 +464,7 @@ test('High-humanlike AI candidates and suspected speakers never leak into normal
 		// 3. Suspected account -> suspected, NEVER normal
 		shield.suspicionScores.set('810008', {
 			score: 35,
-			reasons: ['阿风观察'],
+			reasons: ['外部判别助手观察'],
 			nickname: '可疑路人',
 			groupId: '880001',
 			updatedAt: fakeNow

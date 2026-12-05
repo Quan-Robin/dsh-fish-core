@@ -667,6 +667,7 @@ test('Live DSH Next rc.5 contract: sync undefined agent.followup + source.kind +
 			const st2 = JSON.parse(statusBody);
 			assert.ok(st2.usage?.totalCalls >= 1, 'real session/event usage must be recorded');
 			assert.ok(st2.usage?.totalCacheReadTokens >= 2000, 'real session/event cacheReadTokens must be recorded');
+			assert.ok(st2.qq?.diagnostics && st2.qq.diagnostics.lastInboundAt > 0, 'qq diagnostics must track inbound/outbound activity');
 
 			const checkDb2 = openDatabase({ filePath: join(dir2, 'fish-core.db') });
 			const activeRow = checkDb2.prepare('SELECT session_id FROM her_sessions WHERE channel_id = ?').get('private:100001');
@@ -682,6 +683,164 @@ test('Live DSH Next rc.5 contract: sync undefined agent.followup + source.kind +
 	} finally {
 		for (const c of [...cleanups].reverse()) {
 			try { const undo = c(); if (typeof undo === 'function') undo(); } catch { /* 忽略 */ }
+		}
+		if (prevDataDir === undefined) delete process.env.FISH_CORE_DATA_DIR;
+		else process.env.FISH_CORE_DATA_DIR = prevDataDir;
+		if (prevNoAutospawn === undefined) delete process.env.FISH_CORE_NO_AUTOSPAWN;
+		else process.env.FISH_CORE_NO_AUTOSPAWN = prevNoAutospawn;
+		rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+	}
+});
+
+test('QQ host integration falls back when agents.create rejects reasoningEffort, syncs differing agent.id mount, and retries empty output', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'fish-core-qq-harden-'));
+	const prevDataDir = process.env.FISH_CORE_DATA_DIR;
+	const prevNoAutospawn = process.env.FISH_CORE_NO_AUTOSPAWN;
+	process.env.FISH_CORE_DATA_DIR = dir;
+	process.env.FISH_CORE_NO_AUTOSPAWN = '1';
+
+	const origWs = globalThis.WebSocket;
+	const cleanups = [];
+	const subs = new Set();
+	const createCalls = [];
+	const selectCalls = [];
+	const sentFrames = [];
+	let fakeWs = null;
+	let followupCount = 0;
+
+	globalThis.WebSocket = class FakeWs {
+		constructor() {
+			fakeWs = this;
+			queueMicrotask(() => { this.onopen?.(); });
+		}
+		send(raw) {
+			const frame = JSON.parse(raw);
+			sentFrames.push(frame);
+			if (frame.action === 'get_login_info') {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: { user_id: '2854196302', nickname: '小鱼' } }) }));
+			} else if (frame.action === 'get_friend_list') {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: [{ user_id: '100001', nickname: '主人' }] }) }));
+			} else if (frame.action === 'send_private_msg') {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: { message_id: '9002' } }) }));
+			} else {
+				queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ echo: frame.echo, status: 'ok', retcode: 0, data: null }) }));
+			}
+		}
+		close() {}
+	};
+
+	const createdAgents = new Map();
+	const makeFakeCtxAgent = (realId) => {
+		let cur = { provider: 'deepseek-account', model: 'deepseek-v4-pro', reasoningEffort: 'high' };
+		return {
+			id: realId,
+			model: {
+				current: () => cur,
+				select: async (sel) => { selectCalls.push(sel); cur = { ...sel }; }
+			},
+			followup() {
+				followupCount += 1;
+				const callIdx = followupCount;
+				queueMicrotask(() => {
+					for (const fn of subs) {
+						if (callIdx === 1) {
+							// 第一次：思考块输出但正文为空 -> 应自动降 low/8000 重试
+							fn({ id: realId }, { type: 'assistant/message', data: { message: { content: [{ type: 'reasoning', text: '内部思考' }] } } });
+							fn({ id: realId }, { type: 'turn/end', data: { reason: { kind: 'completed' } } });
+						} else {
+							fn({ id: realId }, { type: 'text-delta', data: { delta: '重试成功我回来啦' } });
+							fn({ id: realId }, { type: 'turn/end', data: { reason: { kind: 'completed' } } });
+						}
+					}
+				});
+			}
+		};
+	};
+
+	const fakeCtx = {
+		logger: { info() {}, warn() {}, error() {}, debug() {} },
+		get: (k) => {
+			if (k === 'llm') return { listProviders: () => [{ id: 'deepseek-account', models: ['deepseek-v4-pro', 'deepseek-flash'] }] };
+			if (k === 'agentPresets') return { list: async () => [{ id: 'standard' }], mount: async () => {} };
+			return null;
+		},
+		webServer: { register: () => () => {} },
+		tools: { register: () => () => {} },
+		on: (ev, fn) => {
+			if (ev === 'session/event') { subs.add(fn); return () => subs.delete(fn); }
+			return () => {};
+		},
+		effect: (fn) => {
+			const d = typeof fn === 'function' ? fn() : null;
+			if (typeof d === 'function') cleanups.push(d);
+			return () => {};
+		},
+		agents: {
+			onSessionStart: () => () => {},
+			get: (sid) => createdAgents.get(sid) ?? null,
+			create: async ({ sessionId, agentOptions, setup }) => {
+				createCalls.push({ sessionId, agentOptions });
+				if (agentOptions?.reasoningEffort !== undefined) {
+					throw new Error('unsupported agentOptions.reasoningEffort');
+				}
+				const realId = 'host-assigned-real-sid';
+				const fakePromptCtx = {
+					systemPrompt: { section: () => () => {}, context: () => () => {}, suppressRuntimeContext: () => {} },
+					tools: { restrict: () => {} },
+					on: () => () => {}
+				};
+				await setup?.(fakePromptCtx);
+				const ag = makeFakeCtxAgent(realId);
+				createdAgents.set(realId, ag);
+				return { agent: ag };
+			}
+		}
+	};
+
+	try {
+		await apply(fakeCtx, {
+			qq: {
+				enabled: true,
+				wsUrl: 'ws://127.0.0.1:3001',
+				masterQqUin: '100001',
+				debounceMinMs: 0,
+				debounceMaxMs: 0,
+				offlineSyncOnConnect: false,
+				markReadOnReply: false,
+				typingIndicator: false
+			}
+		});
+		await new Promise((r) => setTimeout(r, 25));
+		fakeWs.onmessage({
+			data: JSON.stringify({
+				post_type: 'message',
+				message_type: 'private',
+				sub_type: 'friend',
+				message_id: 'm-harden-1',
+				user_id: '100001',
+				time: Math.floor(Date.now() / 1000),
+				sender: { user_id: '100001', nickname: '测试主人' },
+				message: [{ type: 'text', data: { text: '在不在呀' } }],
+				raw_message: '在不在呀'
+			})
+		});
+
+		const deadline = Date.now() + 8000;
+		while (Date.now() < deadline && !sentFrames.some((f) => f.action === 'send_private_msg')) {
+			await new Promise((r) => setTimeout(r, 25));
+		}
+
+		assert.ok(createCalls.some((c) => c.agentOptions?.reasoningEffort === 'high'));
+		assert.ok(createCalls.some((c) => c.agentOptions?.reasoningEffort === undefined));
+		assert.equal(followupCount, 2, 'must retry once when high-reasoning turn yields empty text');
+		assert.ok(selectCalls.some((s) => s.reasoningEffort === 'low'));
+		const outFrame = sentFrames.find((f) => f.action === 'send_private_msg');
+		assert.ok(outFrame, 'retried QQ reply must be delivered');
+		assert.ok(outFrame.params.message.some((seg) => seg.type === 'text' && seg.data.text.includes('重试成功我回来啦')));
+	} finally {
+		globalThis.WebSocket = origWs;
+		for (const c of [...cleanups].reverse()) {
+			try { const u = c(); if (typeof u === 'function') u(); } catch { /* ignore */ }
 		}
 		if (prevDataDir === undefined) delete process.env.FISH_CORE_DATA_DIR;
 		else process.env.FISH_CORE_DATA_DIR = prevDataDir;

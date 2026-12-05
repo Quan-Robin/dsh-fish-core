@@ -24,7 +24,7 @@
    - 零 npm 运行时依赖（仅使用 Node `>=22.13` 内置 `node:sqlite`、`fetch`、`WebSocket`、`Intl.Segmenter`）。
    - **本地向量模型完全可选**：不安装任何向量模型或运行在手机端 `DSH-GO` 时，自动 Fail-Open 使用**纯 BM25 + Cue + 实体 + 四图边**零依赖召回。可选支持本地 `llama-server`（18082）、本地 Ollama（11434）或远程 OpenAI 兼容 Embedding API。
 5. **QQ 通道、群学习与「其他鱼」防污染盾**
-   - 拟人度优先的多维识鱼与防污染盾（`shielded` / `humanlike_ai` / `whitelist` / `suspected` / `ai_candidate` / `normal` 严格互斥分桶）、群助手「阿风」鉴定联动（`human>=50` 自动放行并定点学习）、15–60 分钟随机群偶发插话控制器与防封限流熔断。
+   - 拟人度优先的多维识鱼与防污染盾（`shielded` / `humanlike_ai` / `whitelist` / `suspected` / `ai_candidate` / `normal` 严格互斥分桶）、**按群自定义第三方 AI 判别助手联动**（无任何硬编码特定群机器人）、群学习历史积压自动追平、15–60 分钟随机群偶发插话控制器与防封限流熔断。
    - 对话默认启用 `reasoningEffort: 'high'` 思考链打草稿再开口，避免把内部思路直接发进 QQ（后台提炼与插话决策保持非思考以降低耗时与成本）。
 6. **硬件自扫描 + 国内源一键安装提示词**
    - 生图（ComfyUI 8188）与语音（TTS 9881 / STT 9882）页自动扫描本机 CPU/内存/显卡显存与加速后端，各自生成填入本机实测参数且**强制优先国内镜像源**（ModelScope 魔搭、HF-Mirror、清华/阿里云 PyPI、南京大学 PyTorch 镜像）的 DSH 自动安装提示词，支持一键复制给 DSH 自动部署。
