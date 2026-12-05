@@ -1,0 +1,76 @@
+{
+  "name": "dsh-fish-core",
+  "version": "0.1.0",
+  "description": "面向 DSH Next (0.2.2-rc.5) 的自研持久化人格伴侣插件：静态前缀缓存保护、双轨记忆、S5 混合路由、防封控 QQ 私聊与本地 Vulkan 向量适配",
+  "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib",
+    "scripts",
+    "data",
+    "cordis.patch.yml",
+    "README.md",
+    "CREDITS.md",
+    "LICENSE",
+    "docs"
+  ],
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "dsh-next",
+    "deepseek-harness",
+    "persona",
+    "memory",
+    "qq",
+    "snowluma",
+    "local-embeddings"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/schemastery": "*",
+    "@deepseek-ai/dsh-llm": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    }
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dsh": {
+    "compatibility": {
+      "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "slots"
+      ],
+      "external": [
+        "react",
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "eval": "node eval/replay.mjs",
+    "setup:embedding": "node scripts/install-embedding.mjs --check"
+  }
+}
