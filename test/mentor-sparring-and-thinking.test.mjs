@@ -333,6 +333,7 @@ test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and i
 
 	let apiTurn = 0;
 	const mentorReplies = [
+		'收到，准备好了，绝对不说客套话！',
 		'刚才点个炸鸡居然凉透了\n我作为AI语言模型随时为你提供帮助\n你点外卖最怕遇到啥？',
 		'对啊，最离谱的是塑料袋系得比保险柜还结实'
 	];
@@ -352,16 +353,20 @@ test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and i
 		fishReplyFn: async ({ history }) => (history.length <= 1 ? '凉炸鸡咬下去跟啃塑料袋没啥区别' : '用剪刀直接剪袋子省事多了')
 	});
 
-	const runOut = await engine.runSession({ mode: 'gemini_api', topic: '点外卖踩雷吐槽', turns: 2 });
+	const runOut = await engine.runSession({ mode: 'gemini_api', topic: '点外卖踩雷吐槽', turns: 2, customGuidePrompt: '不要抢话，说完一两句就行' });
 	assert.equal(runOut.ok, true);
+	assert.equal(runOut.session.bootstrap.sent, true);
+	assert.ok(runOut.session.bootstrap.prompt.includes('不要抢话，说完一两句就行'));
+	assert.ok(runOut.session.bootstrap.ackText.includes('收到，准备好了'));
 	assert.equal(runOut.session.turns.length, 2);
 
 	const savedSamples = getKv(db, MENTOR_SAMPLES_KV_KEY, []);
 	assert.ok(savedSamples.length >= 2);
 	assert.ok(savedSamples.some((s) => s.text.includes('点个炸鸡')));
 	assert.ok(savedSamples.some((s) => s.text.includes('保险柜')));
-	// Must filter out AI meta talk
+	// Must filter out AI meta talk AND never harvest Phase 0 bootstrap confirmation
 	assert.equal(savedSamples.some((s) => s.text.includes('语言模型')), false);
+	assert.equal(savedSamples.some((s) => s.text.includes('收到，准备好了')), false);
 
 	// Verify BOTH qq_group (v41f) and qq_private (v4p) receive mentor samples in dynamic context!
 	const grpTurn = await pipeline.prepareTurn({
@@ -432,6 +437,140 @@ test('Mentor HTTP routes persist secrets safely without ever echoing API keys in
 	await handler(createMockReq('POST', '/mentor/samples/delete', { index: 0 }), resDel, '/mentor/samples/delete');
 	assert.equal(resDel.statusCode, 200);
 	assert.equal(resDel.json().sampleCount, 0);
+
+	// 4. Save guideMode / guideFirstSessions / customGuidePrompt & reset-guide route
+	const resGuideCfg = createMockRes();
+	await handler(createMockReq('POST', '/mentor/config', {
+		guideMode: 'first_n',
+		guideFirstSessions: 4,
+		customGuidePrompt: '群里大家平时喜欢接游戏梗'
+	}), resGuideCfg, '/mentor/config');
+	assert.equal(resGuideCfg.statusCode, 200);
+	assert.equal(resGuideCfg.json().config.mentor.guideMode, 'first_n');
+	assert.equal(resGuideCfg.json().config.mentor.guideFirstSessions, 4);
+	assert.equal(resGuideCfg.json().config.mentor.customGuidePrompt, '群里大家平时喜欢接游戏梗');
+
+	const resReset = createMockRes();
+	await handler(createMockReq('POST', '/mentor/reset-guide', {}), resReset, '/mentor/reset-guide');
+	assert.equal(resReset.statusCode, 200);
+	assert.equal(resReset.json().guideStats.totalGuided, 0);
+
+	db.close();
+});
+
+test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, auto-guides new chats, supports guideMode=off & sendGuideOnly', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = deepMerge(DEFAULT_CONFIG, {
+		persona: { name: '小鱼', corePrompt: '呆萌又带点小傲娇的海边女孩子', voiceRules: '口语简短自然' },
+		mentor: { mode: 'chrome_cdp', guideMode: 'first_n', guideFirstSessions: 2, chromeMaxTurns: 2 }
+	});
+
+	let activeTabUrl = 'https://gemini.google.com/app/chat-001';
+	let msgSeq = 0;
+	const sentPrompts = [];
+
+	const makeCdpMockWs = () => {
+		const listeners = {};
+		let pollTick = 0;
+		return {
+			readyState: 1,
+			addEventListener(ev, fn) {
+				listeners[ev] = listeners[ev] || [];
+				listeners[ev].push(fn);
+			},
+			send(raw) {
+				const req = JSON.parse(raw);
+				const expr = String(req?.params?.expression || '');
+				let val;
+				if (expr.includes('execCommand')) {
+					const m = /const val = ("[^"]*(?:\\.[^"]*)*");/.exec(expr);
+					if (m) sentPrompts.push(JSON.parse(m[1]));
+					msgSeq += 1;
+					pollTick = 0;
+					val = { ok: true, method: 'click' };
+				} else {
+					pollTick += 1;
+					const text = pollTick === 1
+						? '上一条旧回复'
+						: (sentPrompts[sentPrompts.length - 1]?.includes('收到，准备好了')
+							? '收到，准备好了'
+							: `刚才下班差点挤不上地铁 第${msgSeq}条`);
+					val = {
+						href: activeTabUrl,
+						bodyText: '',
+						hasComposer: true,
+						hasSignInPrompt: false,
+						responseCount: pollTick === 1 ? msgSeq - 1 : msgSeq,
+						lastResponseText: text,
+						isGenerating: false
+					};
+				}
+				setTimeout(() => {
+					for (const fn of (listeners.message || [])) {
+						fn({ data: JSON.stringify({ id: req.id, result: { result: { value: val } } }) });
+					}
+				}, 1);
+			},
+			close() {}
+		};
+	};
+
+	const engine = new MentorSparringEngine({
+		db,
+		getConfig: () => cfg,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			json: async () => ([
+				{ id: 'tab-1', type: 'page', title: 'Gemini', url: activeTabUrl, webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/tab-1' }
+			])
+		}),
+		wsFactory: makeCdpMockWs,
+		sleep: async () => {},
+		fishReplyFn: async () => '今天风吹得我都快成风筝了'
+	});
+
+	// Session 1 on chat-001 -> runs Phase 0 bootstrap
+	const s1 = await engine.runSession({ mode: 'chrome_cdp', topic: '通勤', turns: 2 });
+	assert.equal(s1.ok, true);
+	assert.equal(s1.session.bootstrap.sent, true);
+	assert.ok(s1.session.bootstrap.prompt.includes('呆萌又带点小傲娇'));
+
+	// Session 2 on same chat-001 -> runs Phase 0 bootstrap (2 of 2)
+	const s2 = await engine.runSession({ mode: 'chrome_cdp', topic: '外卖', turns: 2 });
+	assert.equal(s2.ok, true);
+	assert.equal(s2.session.bootstrap.sent, true);
+
+	// Session 3 on same chat-001 -> skips Phase 0 automatically!
+	const s3 = await engine.runSession({ mode: 'chrome_cdp', topic: '奶茶', turns: 2 });
+	assert.equal(s3.ok, true);
+	assert.equal(s3.session.bootstrap.sent, false);
+	assert.equal(s3.session.bootstrap.skippedReason, 'already_guided');
+
+	// Session 4 on NEW chat-002 -> runs Phase 0 bootstrap automatically again!
+	activeTabUrl = 'https://gemini.google.com/app/chat-002';
+	const s4 = await engine.runSession({ mode: 'chrome_cdp', topic: '追剧', turns: 2 });
+	assert.equal(s4.ok, true);
+	assert.equal(s4.session.bootstrap.sent, true);
+
+	// guideMode = 'off' skips Phase 0 even on fresh chat
+	const s5 = await engine.runSession({ mode: 'chrome_cdp', topic: '零食', turns: 2, guideMode: 'off' });
+	assert.equal(s5.ok, true);
+	assert.equal(s5.session.bootstrap.sent, false);
+	assert.equal(s5.session.bootstrap.skippedReason, 'guide_mode_off');
+
+	// Standalone warmup sendGuideOnly + resetGuideStats
+	const warm = await engine.sendGuideOnly({ mode: 'chrome_cdp', topic: '周末天气' });
+	assert.equal(warm.ok, true);
+	assert.equal(warm.ackText, '收到，准备好了');
+	engine.resetGuideStats();
+	assert.equal(engine.getGuideStats().totalGuided, 0);
+
+	// Even after chat-001 was guided before, resetGuideStats forces Phase 0 again
+	activeTabUrl = 'https://gemini.google.com/app/chat-001';
+	const s6 = await engine.runSession({ mode: 'chrome_cdp', topic: '早起', turns: 2 });
+	assert.equal(s6.ok, true);
+	assert.equal(s6.session.bootstrap.sent, true);
 
 	db.close();
 });
