@@ -1,7 +1,15 @@
 {
   "name": "dsh-fish-core",
   "version": "0.1.0",
-  "description": "面向 DSH Next (0.2.2-rc.5) 的自研持久化人格伴侣插件：静态前缀缓存保护、双轨记忆、S5 混合路由、防封控 QQ 私聊与本地 Vulkan 向量适配",
+  "description": "面向 DSH Next (0.2.2-rc.5) 的持久化人格伴侣插件：静态前缀缓存、三层双轨记忆、分人情绪与亲密演化、每日叙事日记、S5 混合路由、防污染群学习、QQ 通道与本地向量/语音/生图协同",
+  "homepage": "https://github.com/Quan-Robin/dsh-fish-core#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Quan-Robin/dsh-fish-core.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Quan-Robin/dsh-fish-core/issues"
+  },
   "type": "module",
   "main": "./lib/index.js",
   "files": [
@@ -18,12 +26,17 @@
   "keywords": [
     "dsh-plugin",
     "dsh-next",
+    "deepseek",
     "deepseek-harness",
+    "ai-companion",
     "persona",
     "memory",
-    "qq",
-    "snowluma",
-    "local-embeddings"
+    "qq-bot",
+    "onebot",
+    "sqlite",
+    "local-embeddings",
+    "tts",
+    "comfyui"
   ],
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*",
