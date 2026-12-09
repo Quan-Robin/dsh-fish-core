@@ -1,5 +1,20 @@
 # 更新日志（Changelog）
 
+## [0.2.1] - 2026-12-10
+
+### 人物关系动力学与全量旧数据升级（Relations & Legacy Upgrade）
+- **10 阶段 × 12 身份定位 × 4 依恋风格 × 6 维调节滑块**：新增 [`lib/affect/relations.js`](./lib/affect/relations.js)，将原有的 4 档静态关系升级为 10 个连续关系阶段（陌生过客 / 初识 / 泛泛之交 / 聊天搭子 / 熟络朋友 / 互信挚友 / 知己 / 暖意暧昧 / 相依伴侣 / 生分僵持）、12 种关系定位与 4 种依恋表达风格，并接入 `AffectEngine` 动力学、语用校准、反事实沙盘、群聊场景与工作台滑块交互。
+- **全特性旧库无损升级引擎**：新增 [`lib/memory/legacy-upgrade.js`](./lib/memory/legacy-upgrade.js)、[`scripts/upgrade-legacy-data.mjs`](./scripts/upgrade-legacy-data.mjs)（`npm run upgrade:legacy`）及 `POST /system/upgrade-legacy`，支持为旧记忆补全主观 `persona_note`、SQ8 向量、图谱共现边、100-token 句块与滚动摘要、群聊风格画像与人物关系账本。
+
+### 鲸鱼娘表情包、全量表情标签与自然发送频率（Stickers & Emoji Tags）
+- **10 张原创 Q 版鲸鱼娘表情包 + 商店图标**：内置于 [`assets/stickers/`](./assets/stickers/manifest.json) 与 [`assets/icon-180.png`](./assets/icon-180.png)（MIT 零版权风险），覆盖开心贴贴、害羞捂脸、气鼓鼓、委屈蹭蹭、困困晚安、偷笑坏笑、无语盯、惊讶懵、加油点赞与摸鱼躺平。
+- **180+ QQ 系统表情标签库 & StickerPackStore**：扩充 [`lib/channels/onebot.js`](./lib/channels/onebot.js) 中的 `FACE_NAMES` 与 `findFaceIdsByTag` 检索；新增 [`lib/media/stickers.js`](./lib/media/stickers.js)，支持中文口语意图桥接、`[表情包:关键词]` 与 `![描述](_stickers/@感觉)` 兼容解析、危机零发送与低落柔化门控、Top-6 随机轮换（私聊 38% / 群聊 24% / 2 分钟冷却）与 `fish_send_sticker` 工具。
+- **旧版 `dsh-fish-soul` 表情包导入与打标工作流**：新增 [`scripts/import-fish-soul-stickers.mjs`](./scripts/import-fish-soul-stickers.mjs)（`npm run import:stickers`）及工作台「鲸鱼娘表情包与标签库」折叠面板，支持从本地 `~/.dsh/fish-soul/workspace/_stickers` 无损 SHA-1 去重导入、文件名/视觉模型自动补标与在线标签编辑。
+
+### DSH 插件清单与市场兼容（Manifests & pnpm 11）
+- 新增根清单 [`dsh.plugin.json`](./dsh.plugin.json) 与市场截图声明 [`screenshots.json`](./screenshots.json)。
+- 修复 pnpm 11 安装兼容性：将带 `postinstall` 构建脚本的 `onnxruntime-node` 从 `optionalDependencies` 调整为可选 `peerDependenciesMeta` 声明，避免 `dsh plugin add` 在严格构建策略下报错 `ERR_PNPM_IGNORED_BUILDS`（本地已安装 Kurolace 运行时仍自动热加载生效）。
+
 ## [0.2.0] - 2026-12-10
 
 ### 核心架构与检索（Retrieval & Memory）

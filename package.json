@@ -1,7 +1,7 @@
 {
   "name": "dsh-fish-core",
-  "version": "0.2.0",
-  "description": "面向 DSH Next (0.2.2-rc.5) 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB防污染三层记忆、Kurolace INT8 本地精排与拒答闸门、行为条件卡 v3、情绪与关系动力学、13项健康观测、极简渐进式工作台与 QQ/B站/抖音/多模态协同",
+  "version": "0.2.1",
+  "description": "面向 DSH Next (0.2.2-rc.5) 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB防污染三层记忆、可选 Kurolace INT8 本地精排与拒答闸门、行为条件卡 v3、情绪与十阶段关系动力学、鲸鱼娘表情包与梗词库、13项健康观测、极简渐进式工作台与 QQ/B站/抖音/多模态协同",
   "homepage": "https://github.com/Quan-Robin/dsh-fish-core#readme",
   "repository": {
     "type": "git",
@@ -16,7 +16,10 @@
     "lib",
     "scripts",
     "data",
+    "assets",
     "cordis.patch.yml",
+    "dsh.plugin.json",
+    "screenshots.json",
     "README.md",
     "CREDITS.md",
     "CHANGELOG.md",
@@ -42,9 +45,7 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-tools": "*",
-    "@deepseek-ai/schemastery": "*"
-  },
-  "optionalDependencies": {
+    "@deepseek-ai/schemastery": "*",
     "onnxruntime-node": "^1.31.1"
   },
   "peerDependenciesMeta": {
@@ -56,12 +57,17 @@
     },
     "@deepseek-ai/dsh-llm": {
       "optional": true
+    },
+    "onnxruntime-node": {
+      "optional": true
     }
   },
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./dsh.plugin.json": "./dsh.plugin.json",
+    "./screenshots.json": "./screenshots.json",
     "./package.json": "./package.json"
   },
   "engines": {
@@ -90,6 +96,8 @@
     "eval": "node eval/replay.mjs",
     "setup:embedding": "node scripts/install-embedding.mjs --check",
     "setup:kurolace": "node scripts/install-kurolace.mjs --check",
-    "train:bootstrap": "node scripts/bootstrap-corpus-train.mjs --apply"
+    "train:bootstrap": "node scripts/bootstrap-corpus-train.mjs --apply",
+    "upgrade:legacy": "node scripts/upgrade-legacy-data.mjs --apply",
+    "import:stickers": "node scripts/import-fish-soul-stickers.mjs --apply"
   }
 }

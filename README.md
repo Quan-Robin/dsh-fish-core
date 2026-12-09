@@ -1,6 +1,6 @@
 # dsh-fish-core
 
-![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
+![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.2.1](https://img.shields.io/badge/Version-0.2.1-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
 
 > **重要声明：本插件基于 [`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)（MIT License）架构思想重构并持续演进。**
 >
@@ -24,7 +24,8 @@
 4. **极简渐进式工作台 UI + 现代语料库首轮自举**
    - 完整重构 `lib/panel.css` 与 `lib/client.js`：保留全部 16 个子工作台功能，高级参数与明细面板默认收起、支持顶部一键「展开高级 / 精简收起」，完整适配宿主深/浅色主题与移动端窄屏 `DSH-GO`。
    - 提供开放现代都市口语自举脚本 `npm run train:bootstrap`（自动拉取与过滤 LCCC / KdConv / NaturalConv），助力零配置养出自然语感。
-5. **精准今日花费、四端自适应与 QQ / B站·抖音 / 多模态协同**
+5. **鲸鱼娘表情包、180+ QQ 表情标签、精准今日花费与多模态协同**
+   - 内置 10 张原创 Q 版鲸鱼娘表情包（[`assets/stickers/`](./assets/stickers/manifest.json)）、180+ QQ 系统表情标签（`onebot.js`）与 [`StickerPackStore`](./lib/media/stickers.js)，支持按语境/情绪主动触发、`fish_send_sticker` 工具与 `npm run import:stickers` 本地无损迁移旧 `dsh-fish-soul` 表情包并补标。
    - 对齐 DSH 宿主真实 `inputTokens` + `cacheReadTokens` 分离计量与 2026 DeepSeek 官方峰谷 5 折计费；支持 Win/Linux/macOS/Android 四端 Fail-Open。
    - 内置 QQ 多协议通道（OneBot/Milky/官方 Bot）、防污染「其他鱼」屏蔽盾、高拟人模型语感陪练工坊、刷 B 站/抖音热榜弹幕（含伴侣主动 `fish_social_surf` / `fish_read_forward` 工具）与 ComfyUI / TTS / STT 显存协同。
 
@@ -79,7 +80,13 @@ node scripts/install-kurolace.mjs --download --check
 # 运行现代都市汉语多长度对话基座训练（可选，需先准备或拉取开源语料）
 node scripts/bootstrap-corpus-train.mjs --apply
 
-# 运行全部单元测试与集成测试 (180+ 用例)
+# 一键为已有数据库执行 v0.2.1 全特性无损升级（可选）
+npm run upgrade:legacy
+
+# 导入本地旧版 dsh-fish-soul 表情包并自动派生标签（可选）
+npm run import:stickers
+
+# 运行全部单元测试与集成测试 (190+ 用例)
 node --test test/*.test.mjs
 
 # 运行离线基准回放评测（64 组夹具）

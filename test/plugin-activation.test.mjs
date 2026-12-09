@@ -65,6 +65,7 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 			'fish_related',
 			'fish_remember',
 			'fish_schedule_alarm',
+			'fish_send_sticker',
 			'fish_shield_bot',
 			'fish_social_surf',
 			'fish_speak_voice',
