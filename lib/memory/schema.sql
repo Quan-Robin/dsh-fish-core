@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS memory_atoms (
   kind            TEXT NOT NULL CHECK (kind IN ('fact', 'preference', 'event', 'promise', 'boundary', 'correction', 'episode')),
   content         TEXT NOT NULL,
   keywords        TEXT NOT NULL DEFAULT '',
+  speaker_role    TEXT NOT NULL DEFAULT 'user',
+  persona_note    TEXT NOT NULL DEFAULT '',
   importance      REAL NOT NULL DEFAULT 0.5,
   confidence      REAL NOT NULL DEFAULT 0.85,
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'superseded', 'deleted')),
@@ -67,6 +69,10 @@ CREATE TABLE IF NOT EXISTS open_loops (
   topic           TEXT NOT NULL,
   detail          TEXT NOT NULL DEFAULT '',
   due_at          INTEGER NOT NULL DEFAULT 0,
+  timing_window   TEXT NOT NULL DEFAULT '2-14d',
+  pickup_strategy TEXT NOT NULL DEFAULT 'casual_ask',
+  last_reminded_at INTEGER NOT NULL DEFAULT 0,
+  reminder_count  INTEGER NOT NULL DEFAULT 0,
   status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'expired')),
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL
@@ -88,6 +94,8 @@ CREATE TABLE IF NOT EXISTS relation_ledger (
   stage               TEXT NOT NULL DEFAULT 'acquaintance',
   affinity            REAL NOT NULL DEFAULT 0.4,
   trust               REAL NOT NULL DEFAULT 0.5,
+  dependence          REAL NOT NULL DEFAULT 0.2,
+  respect             REAL NOT NULL DEFAULT 0.5,
   tension             REAL NOT NULL DEFAULT 0.0,
   behavior_params_json TEXT NOT NULL DEFAULT '{}',
   updated_at          INTEGER NOT NULL
@@ -98,6 +106,7 @@ CREATE TABLE IF NOT EXISTS relation_events (
   owner_id        TEXT NOT NULL,
   delta_affinity  REAL NOT NULL DEFAULT 0,
   delta_trust     REAL NOT NULL DEFAULT 0,
+  delta_tension   REAL NOT NULL DEFAULT 0,
   reason          TEXT NOT NULL DEFAULT '',
   created_at      INTEGER NOT NULL
 );
@@ -278,10 +287,13 @@ CREATE INDEX IF NOT EXISTS idx_worldbook_scope ON worldbook_entries(enabled, sco
 CREATE TABLE IF NOT EXISTS slang_entries (
   id                  TEXT PRIMARY KEY,
   scope               TEXT NOT NULL DEFAULT 'global',
+  scope_kind          TEXT NOT NULL DEFAULT 'group',
   term                TEXT NOT NULL,
   meaning             TEXT NOT NULL,
+  example_reply       TEXT NOT NULL DEFAULT '',
   confidence          REAL NOT NULL DEFAULT 0.7,
   use_count           INTEGER NOT NULL DEFAULT 1,
+  last_hit_at         INTEGER NOT NULL DEFAULT 0,
   updated_at          INTEGER NOT NULL,
   UNIQUE (scope, term)
 );
@@ -341,3 +353,176 @@ CREATE TABLE IF NOT EXISTS memory_edges (
 );
 CREATE INDEX IF NOT EXISTS idx_edges_src ON memory_edges(src_id, edge_type, weight DESC);
 CREATE INDEX IF NOT EXISTS idx_edges_dst ON memory_edges(dst_id, edge_type, weight DESC);
+
+-- ── 硅基保留纪律层：日/周/月/年分层记忆骨架与轮次观测轨迹 ──
+CREATE TABLE IF NOT EXISTS episode_rollups (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  scope           TEXT NOT NULL DEFAULT 'private' CHECK (scope IN ('private', 'group', 'shared')),
+  group_id        TEXT NOT NULL DEFAULT '',
+  level           TEXT NOT NULL CHECK (level IN ('day', 'week', 'month', 'year')),
+  period_key      TEXT NOT NULL,
+  text            TEXT NOT NULL,
+  from_ts         INTEGER NOT NULL DEFAULT 0,
+  to_ts           INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL,
+  UNIQUE (owner_id, scope, group_id, level, period_key)
+);
+CREATE INDEX IF NOT EXISTS idx_rollups_scope ON episode_rollups(owner_id, scope, group_id, level, from_ts DESC);
+
+CREATE TABLE IF NOT EXISTS turn_traces (
+  turn_id         TEXT PRIMARY KEY,
+  session_id      TEXT NOT NULL DEFAULT '',
+  channel         TEXT NOT NULL DEFAULT 'dsh',
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  scene           TEXT NOT NULL DEFAULT 'casual_chat',
+  shape           TEXT NOT NULL DEFAULT '',
+  strategy        TEXT NOT NULL DEFAULT '',
+  model           TEXT NOT NULL DEFAULT '',
+  path_mode       TEXT NOT NULL DEFAULT 'fast_single_pass',
+  recalled_count  INTEGER NOT NULL DEFAULT 0,
+  fp_gated        INTEGER NOT NULL DEFAULT 0,
+  slop_score      REAL NOT NULL DEFAULT 0,
+  slop_hits_json  TEXT NOT NULL DEFAULT '[]',
+  rewritten       INTEGER NOT NULL DEFAULT 0,
+  reply_chars     INTEGER NOT NULL DEFAULT 0,
+  prefix_hash     TEXT NOT NULL DEFAULT '',
+  mood_pct        INTEGER NOT NULL DEFAULT 60,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_turn_traces_created ON turn_traces(created_at DESC);
+
+-- ── Kurolace V4 句级 MaxSim/SQ8 索引、五维关系网与人格偏好怪癖账本 ──
+CREATE TABLE IF NOT EXISTS memory_sentences (
+  id              TEXT PRIMARY KEY,
+  memory_id       TEXT NOT NULL,
+  idx             INTEGER NOT NULL,
+  span_start      INTEGER NOT NULL DEFAULT 0,
+  span_end        INTEGER NOT NULL DEFAULT 0,
+  text            TEXT NOT NULL,
+  vec_sq8         BLOB,
+  vec_scale       REAL NOT NULL DEFAULT 0,
+  generation_id   INTEGER NOT NULL DEFAULT 0,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mem_sent_mem ON memory_sentences(memory_id, idx);
+
+CREATE TABLE IF NOT EXISTS person_edges (
+  a               TEXT NOT NULL,
+  b               TEXT NOT NULL,
+  kind            TEXT NOT NULL DEFAULT 'knows',
+  weight          REAL NOT NULL DEFAULT 0.5,
+  evidence        TEXT NOT NULL DEFAULT '',
+  updated_at      INTEGER NOT NULL,
+  PRIMARY KEY (a, b, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_person_edges_a ON person_edges(a, weight DESC);
+
+CREATE TABLE IF NOT EXISTS preference_ledger (
+  id              TEXT PRIMARY KEY,
+  topic           TEXT NOT NULL UNIQUE,
+  polarity        TEXT NOT NULL DEFAULT 'like',
+  strength        REAL NOT NULL DEFAULT 0.65,
+  reason          TEXT NOT NULL DEFAULT '',
+  origin          TEXT NOT NULL DEFAULT '',
+  updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS persona_quirks (
+  id              TEXT PRIMARY KEY,
+  kind            TEXT NOT NULL DEFAULT 'habit',
+  description     TEXT NOT NULL,
+  trigger_cue     TEXT NOT NULL DEFAULT '',
+  active          INTEGER NOT NULL DEFAULT 1,
+  updated_at      INTEGER NOT NULL
+);
+
+-- ── Phase 3：自我连续性、词汇趋同、分人语言习惯、话题分块、断点续接与健康 telemetry ──
+CREATE TABLE IF NOT EXISTS self_identity (
+  self_id               TEXT PRIMARY KEY,
+  persona_id            TEXT NOT NULL DEFAULT 'whale_girl',
+  persona_revision      INTEGER NOT NULL DEFAULT 1,
+  born_at               INTEGER NOT NULL,
+  continuity_key        TEXT NOT NULL,
+  knowledge_bounds_json TEXT NOT NULL DEFAULT '{}',
+  presence_mode         TEXT NOT NULL DEFAULT 'candid',
+  updated_at            INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS style_profiles (
+  owner_id        TEXT PRIMARY KEY,
+  vector_json     TEXT NOT NULL,
+  alpha           REAL NOT NULL DEFAULT 0.15,
+  samples         INTEGER NOT NULL DEFAULT 0,
+  updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS person_dialect (
+  owner_id          TEXT PRIMARY KEY,
+  nickname          TEXT NOT NULL DEFAULT '',
+  length_pref       TEXT NOT NULL DEFAULT 'balanced',
+  catchphrases_json TEXT NOT NULL DEFAULT '[]',
+  inside_jokes_json TEXT NOT NULL DEFAULT '[]',
+  updated_at        INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS episode_blocks (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL,
+  scope           TEXT NOT NULL DEFAULT 'private',
+  group_id        TEXT NOT NULL DEFAULT '',
+  from_ts         INTEGER NOT NULL,
+  to_ts           INTEGER NOT NULL,
+  topic           TEXT NOT NULL DEFAULT '',
+  text            TEXT NOT NULL,
+  turn_count      INTEGER NOT NULL DEFAULT 1,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_episode_blocks_owner_ts ON episode_blocks(owner_id, scope, group_id, to_ts DESC);
+
+CREATE TABLE IF NOT EXISTS session_checkpoints (
+  channel_id      TEXT PRIMARY KEY,
+  session_id      TEXT NOT NULL DEFAULT '',
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  last_topic      TEXT NOT NULL DEFAULT '',
+  unresolved_cue  TEXT NOT NULL DEFAULT '',
+  last_tone       TEXT NOT NULL DEFAULT '',
+  last_user_text  TEXT NOT NULL DEFAULT '',
+  updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS metric_daily (
+  date_key        TEXT PRIMARY KEY,
+  metrics_json    TEXT NOT NULL DEFAULT '{}',
+  lights_json     TEXT NOT NULL DEFAULT '{}',
+  updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rituals (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL,
+  pattern         TEXT NOT NULL,
+  day_of_week     INTEGER NOT NULL DEFAULT -1,
+  hour_hint       INTEGER NOT NULL DEFAULT -1,
+  count           INTEGER NOT NULL DEFAULT 1,
+  last_seen_at    INTEGER NOT NULL,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rituals_owner ON rituals(owner_id, count DESC);
+
+CREATE TABLE IF NOT EXISTS private_thoughts (
+  id              TEXT PRIMARY KEY,
+  kind            TEXT NOT NULL DEFAULT 'cringe',
+  content         TEXT NOT NULL,
+  used_count      INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS value_nodes (
+  id              TEXT PRIMARY KEY,
+  name            TEXT NOT NULL UNIQUE,
+  weight          REAL NOT NULL DEFAULT 0.65,
+  origin          TEXT NOT NULL DEFAULT '',
+  updated_at      INTEGER NOT NULL
+);

@@ -9,3 +9,4 @@ vendor/snowluma/
 Thumbs.db
 coverage/
 tmp/
+package-lock.json

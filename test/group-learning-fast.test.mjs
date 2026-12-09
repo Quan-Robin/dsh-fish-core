@@ -247,8 +247,9 @@ test('FishShield detects modern AI fish patterns, persists suspicion across rest
 			sceneFrame: { scene: 'casual_chat', shapeInstruction: '回1句' },
 			timeLabel: '下午'
 		});
-		assert.ok(compiled.indexOf('[常驻工作记忆]') < compiled.indexOf('[当前群聊说话风格]'));
+		assert.ok(compiled.indexOf('[当前群聊说话风格]') < compiled.indexOf('[常驻工作记忆]'));
 		assert.ok(compiled.indexOf('[当前语境常用黑话与表达]') < compiled.indexOf('[相关记忆]'));
+		assert.ok(compiled.indexOf('[常驻工作记忆]') < compiled.indexOf('[相关记忆]'));
 		assert.ok(compiled.indexOf('[相关记忆]') < compiled.indexOf('[当前情境]'));
 
 		const pA = buildGroupExtractPrompt({ scope: 'group:111', personaName: '小鱼', existingTerms: [], existingStyle: '', lines: [{ nickname: 'A', text: 'hello' }] });

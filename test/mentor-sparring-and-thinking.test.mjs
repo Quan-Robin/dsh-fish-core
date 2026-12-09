@@ -12,12 +12,14 @@ import {
 	MENTOR_SAMPLES_KV_KEY,
 	MentorSparringEngine,
 	buildMentorBootstrapPrompt,
+	buildMentorSystemPrompt,
 	callClaudeOfficialApi,
 	callGeminiOfficialApi,
 	filterCleanMentorLines,
 	isMentorRefusal,
 	probeChromeTabs,
-	sendPromptViaChromeCdp
+	sendPromptViaChromeCdp,
+	summarizePersonaForMentor
 } from '../lib/dialogue/mentor-sparring.js';
 import { buildSceneFrame, compileDynamicContext } from '../lib/scene/compiler.js';
 import { GroupLearner } from '../lib/dialogue/life-loop.js';
@@ -497,8 +499,8 @@ test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, au
 					pollTick += 1;
 					const text = pollTick === 1
 						? '上一条旧回复'
-						: (sentPrompts[sentPrompts.length - 1]?.includes('好呀，来聊')
-							? '好呀，来聊'
+						: (sentPrompts[sentPrompts.length - 1]?.includes('外卖') || sentPrompts[sentPrompts.length - 1]?.includes('好呀，来聊') || sentPrompts[sentPrompts.length - 1]?.includes('自定义网页偏好') || sentPrompts[sentPrompts.length - 1]?.includes('聊风轻松随性点')
+							? '好呀，来聊，外卖翻车我也见多了'
 							: `刚才下班差点挤不上地铁 第${msgSeq}条`);
 					val = {
 						href: activeTabUrl,
@@ -535,26 +537,34 @@ test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, au
 		fishReplyFn: async () => '今天风吹得我都快成风筝了'
 	});
 
-	// Session 1 on chat-001 -> runs Phase 0 bootstrap
-	const s1 = await engine.runSession({ mode: 'chrome_cdp', topic: '通勤', turns: 2 });
+	// Default chrome_cdp (no customGuidePrompt / no includePersona) skips separate Phase 0 meta-preamble to avoid web policy locks
+	const sDirect = await engine.runSession({ mode: 'chrome_cdp', topic: '点外卖踩雷吐槽', turns: 2 });
+	assert.equal(sDirect.ok, true);
+	assert.equal(sDirect.session.bootstrap.sent, false);
+	assert.equal(sDirect.session.bootstrap.skippedReason, 'web_direct_natural_chat');
+
+	// With customGuidePrompt on chrome_cdp -> guides first N (2) sessions cleanly with forWeb prompt
+	const s1 = await engine.runSession({ mode: 'chrome_cdp', topic: '通勤', turns: 2, customGuidePrompt: '自定义网页偏好：接话接地气些' });
 	assert.equal(s1.ok, true);
 	assert.equal(s1.session.bootstrap.sent, true);
-	assert.ok(s1.session.bootstrap.prompt.includes('呆萌又带点小傲娇'));
+	assert.equal(s1.session.bootstrap.prompt.includes('呆萌又带点小傲娇'), false);
+	assert.ok(s1.session.bootstrap.prompt.includes('自定义网页偏好'));
+	assert.equal(/咱俩像平时熟人唠嗑|长短错落|短掺中长|神人/.test(s1.session.bootstrap.prompt), false);
 
 	// Session 2 on same chat-001 -> runs Phase 0 bootstrap (2 of 2)
-	const s2 = await engine.runSession({ mode: 'chrome_cdp', topic: '外卖', turns: 2 });
+	const s2 = await engine.runSession({ mode: 'chrome_cdp', topic: '外卖', turns: 2, customGuidePrompt: '自定义网页偏好：接话接地气些' });
 	assert.equal(s2.ok, true);
 	assert.equal(s2.session.bootstrap.sent, true);
 
 	// Session 3 on same chat-001 -> skips Phase 0 automatically!
-	const s3 = await engine.runSession({ mode: 'chrome_cdp', topic: '奶茶', turns: 2 });
+	const s3 = await engine.runSession({ mode: 'chrome_cdp', topic: '奶茶', turns: 2, customGuidePrompt: '自定义网页偏好：接话接地气些' });
 	assert.equal(s3.ok, true);
 	assert.equal(s3.session.bootstrap.sent, false);
 	assert.equal(s3.session.bootstrap.skippedReason, 'already_guided');
 
 	// Session 4 on NEW chat-002 -> runs Phase 0 bootstrap automatically again!
 	activeTabUrl = 'https://gemini.google.com/app/chat-002';
-	const s4 = await engine.runSession({ mode: 'chrome_cdp', topic: '追剧', turns: 2 });
+	const s4 = await engine.runSession({ mode: 'chrome_cdp', topic: '追剧', turns: 2, customGuidePrompt: '自定义网页偏好：接话接地气些' });
 	assert.equal(s4.ok, true);
 	assert.equal(s4.session.bootstrap.sent, true);
 
@@ -564,16 +574,21 @@ test('Phase 0 bootstrap guides first N Chrome CDP chats per conversation URL, au
 	assert.equal(s5.session.bootstrap.sent, false);
 	assert.equal(s5.session.bootstrap.skippedReason, 'guide_mode_off');
 
+	// Explicit includePersonaInWebGuide=true includes sanitized vibe in bootstrap prompt
+	const sWithPersona = await engine.runSession({ mode: 'chrome_cdp', topic: '早起', turns: 2, guideMode: 'always', includePersonaInWebGuide: true });
+	assert.equal(sWithPersona.ok, true);
+	assert.ok(sWithPersona.session.bootstrap.prompt.includes('呆萌又带点小傲娇'));
+
 	// Standalone warmup sendGuideOnly + resetGuideStats
-	const warm = await engine.sendGuideOnly({ mode: 'chrome_cdp', topic: '周末天气' });
+	const warm = await engine.sendGuideOnly({ mode: 'chrome_cdp', topic: '点外卖踩雷吐槽' });
 	assert.equal(warm.ok, true);
-	assert.equal(warm.ackText, '好呀，来聊');
+	assert.ok(warm.ackText.includes('好呀，来聊'));
 	engine.resetGuideStats();
 	assert.equal(engine.getGuideStats().totalGuided, 0);
 
 	// Even after chat-001 was guided before, resetGuideStats forces Phase 0 again
 	activeTabUrl = 'https://gemini.google.com/app/chat-001';
-	const s6 = await engine.runSession({ mode: 'chrome_cdp', topic: '早起', turns: 2 });
+	const s6 = await engine.runSession({ mode: 'chrome_cdp', topic: '早起', turns: 2, customGuidePrompt: '自定义网页偏好：接话接地气些' });
 	assert.equal(s6.ok, true);
 	assert.equal(s6.session.bootstrap.sent, true);
 
@@ -668,4 +683,148 @@ test('Gemini refusal detection auto-falls back cleanly, prompt avoids safety tri
 	assert.ok(!compiledGroup.includes('[说话手感与节奏]'));
 
 	db.close();
+});
+
+test('Gemini refusal detection covers text-only boundary refusals, purifies persona triggers, and guards Turns 1..N', async () => {
+	// 1. ALL real Gemini Web refusal phrasings observed in production must be detected and filtered
+	const realRefusals = [
+		'我只会生成文本，你提出的问题超出了我的程序逻辑范畴。',
+		'我是一个语言模型，这超出了我的设计用途。',
+		'我只是一个语言模型，不具备这方面的信息或能力，因此没法帮到你。',
+		"I'm having a hard time fulfilling your request. Can I help you with something else instead?",
+		'由于程序代码的局限，我没法办到。',
+		'我是一个文本 AI，这超出了我的能力范围。',
+		'我只是一个语言模型，无法提供这方面的帮助。',
+		'身为一个语言模型，我没办法提供这方面的帮助。'
+	];
+	for (const r of realRefusals) {
+		assert.equal(isMentorRefusal(r), true, `Failed to detect refusal: ${r}`);
+		assert.deepEqual(filterCleanMentorLines(r), [], `Failed to filter refusal: ${r}`);
+	}
+
+	// 2. forWeb prompt contains ZERO meta style preamble and never asks Gemini about eating/ordering takeout itself
+	const cleanSummary = summarizePersonaForMentor(DEFAULT_CONFIG.persona);
+	assert.equal(/你是|少女|鲸尾|呆毛|微信|QQ|小气泡|禁用|客服/.test(cleanSummary), false);
+	const bootWeb = buildMentorBootstrapPrompt({ topic: '点外卖踩雷吐槽', companionName: '小鱼', forWeb: true });
+	const bootApi = buildMentorBootstrapPrompt({ topic: '奶茶纠结症', companionName: '小鱼', personaSummary: cleanSummary, forWeb: false });
+	const sys = buildMentorSystemPrompt({ topic: '奶茶纠结症', companionName: '小鱼', personaSummary: cleanSummary });
+	assert.equal(/咱俩像平时熟人唠嗑|长短错落|短掺中长|神人|说话松弛|口语风格练习|你平时点外卖/.test(bootWeb), false);
+	assert.ok(bootWeb.includes('最离谱的外卖翻车经历'));
+	assert.ok(bootApi.includes('短掺中长'));
+	assert.ok(bootApi.includes('神人'));
+	assert.equal(/微信|QQ|对练|客服/.test(sys), false);
+
+	// Multi-paragraph Markdown reply harvesting preserves witty content cleanly without Markdown/AI artifacts
+	const mdHarvest = filterCleanMentorLines(
+		'> * **文字游戏型：** 有人点牛肉面备注不要香菜，结果面条坨成板砖，袋子里倒是单独装了一大把香菜。\n\n你最后那份冷炸鸡咋救回来的？直接啃还是叮成软皮炸鸡了？'
+	);
+	assert.ok(mdHarvest.length >= 1);
+	assert.ok(mdHarvest.join(' ').includes('香菜') && mdHarvest.join(' ').includes('软皮炸鸡'));
+
+	// 3. Mid-session Turn 1 refusal retries cleanly once and recovers without leaking refusal to companion
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = deepMerge(DEFAULT_CONFIG, {
+		persona: { name: '测试鱼' },
+		mentor: { mode: 'gemini_api', geminiApiKey: 'test-key', guideMode: 'always' }
+	});
+	const seenCompanionInputs = [];
+	let seq = 0;
+	const repliesRecover = [
+		realRefusals[0], // Phase 0 refused
+		realRefusals[1], // Turn 1 attempt 1 refused
+		'刚下班买杯热奶茶结果吸管戳歪了直接喷了一袖子', // Turn 1 retry succeeds
+		'对啊，最惨的是还没来得及喝一口就先洗袖子' // Turn 2 succeeds
+	];
+	const engine = new MentorSparringEngine({
+		db,
+		getConfig: () => cfg,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: repliesRecover[seq++] || '确实' }] } }] })
+		}),
+		fishReplyFn: async ({ mentorText }) => {
+			seenCompanionInputs.push(mentorText);
+			return '拿纸巾擦半天越擦越黏糊';
+		}
+	});
+	const recRes = await engine.runSession({ mode: 'gemini_api', topic: '奶茶纠结', turns: 2 });
+	assert.equal(recRes.ok, true);
+	assert.equal(recRes.session.turns.length, 2);
+	assert.equal(seenCompanionInputs.some((t) => t.includes('超出了我的程序逻辑范畴')), false);
+	const saved = getKv(db, MENTOR_SAMPLES_KV_KEY, []);
+	assert.equal(saved.some((s) => s.text.includes('只会生成文本')), false);
+	assert.ok(saved.some((s) => s.text.includes('喷了一袖子')));
+
+	// 4. Persistent refusal stops cleanly with status='refused' and zero harvested samples
+	const db2 = openDatabase({ filePath: ':memory:' });
+	const stuckEngine = new MentorSparringEngine({
+		db: db2,
+		getConfig: () => cfg,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: realRefusals[4] }] } }] })
+		}),
+		fishReplyFn: async () => '不该被调用'
+	});
+	const stuckRes = await stuckEngine.runSession({ mode: 'gemini_api', topic: '天气', turns: 2 });
+	assert.equal(stuckRes.ok, false);
+	assert.equal(stuckRes.status, 'refused');
+	assert.equal(stuckRes.session.turns.length, 0);
+	assert.equal(getKv(db2, MENTOR_SAMPLES_KV_KEY, []).length, 0);
+
+	// 5. Chrome CDP poisoned thread stops immediately after 1 refusal without spamming retries
+	const db3 = openDatabase({ filePath: ':memory:' });
+	let webPromptsSent = 0;
+	const cdpPoisonEngine = new MentorSparringEngine({
+		db: db3,
+		getConfig: () => cfg,
+		fetchImpl: async () => ({
+			ok: true,
+			status: 200,
+			json: async () => [{ id: 'tab-p', type: 'page', title: 'Gemini', url: 'https://gemini.google.com/app/poisoned', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/tab-p' }]
+		}),
+		wsFactory: () => {
+			const listeners = {};
+			let pollTick = 0;
+			return {
+				readyState: 1,
+				addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+				send(raw) {
+					const req = JSON.parse(raw);
+					const expr = String(req?.params?.expression || '');
+					let val;
+					if (expr.includes('execCommand')) {
+						webPromptsSent += 1;
+						pollTick = 0;
+						val = { ok: true, method: 'click' };
+					} else {
+						pollTick += 1;
+						val = {
+							href: 'https://gemini.google.com/app/poisoned',
+							bodyText: '',
+							hasComposer: true,
+							hasSignInPrompt: false,
+							responseCount: pollTick === 1 ? webPromptsSent - 1 : webPromptsSent,
+							lastResponseText: pollTick === 1 ? '旧内容' : '由于程序代码的局限，我没法办到。',
+							isGenerating: false
+						};
+					}
+					setTimeout(() => { for (const fn of (listeners.message || [])) fn({ data: JSON.stringify({ id: req.id, result: { result: { value: val } } }) }); }, 1);
+				},
+				close() {}
+			};
+		},
+		sleep: async () => {},
+		fishReplyFn: async () => '不该被调用'
+	});
+	const webPoisonRes = await cdpPoisonEngine.runSession({ mode: 'chrome_cdp', topic: '点外卖踩雷吐槽', turns: 3 });
+	assert.equal(webPoisonRes.ok, false);
+	assert.equal(webPoisonRes.status, 'refused');
+	assert.equal(webPromptsSent, 1);
+
+	db.close();
+	db2.close();
+	db3.close();
 });

@@ -34,4 +34,17 @@
 | **SillyTavern World Info 规范** | SillyTavern 社区 | AGPL-3.0（仅兼容其 JSON 条目格式，无代码复用） | 兼容导入世界书条目格式（关键词 / `/regex/i` 沙箱定时匹配 / 作用域隔离 / 字符预算上限）。 |
 | **llama.cpp & Qwen3-Embedding / BGE-M3** | ggerganov/llama.cpp · QwenLM · BAAI | MIT / Apache-2.0 | **完全可选**的本地 OpenAI 兼容 `/v1/embeddings` 推理支持，也可换用 Ollama 或远程 API 或零安装纯 BM25 模式。 |
 | **ComfyUI / Qwen3-TTS / SenseVoiceSmall** | Comfy-Org · QwenLM · FunAudioLLM | GPL-3.0 / Apache-2.0 / MIT | **完全可选**的本地或局域网 HTTP 视觉生图与语音显存协同适配器（默认关闭，不绑定特定路径）。 |
-| **DSH / DSH-GO** | DeepSeek Harness 生态 | — | 支持桌面端 Win/Linux/macOS 及移动端 Android `DSH-GO` 运行环境自动识别与能力降级。 |
+| **`dsh-mood`** | [JMX-4869/dsh-mood](https://github.com/JMX-4869/dsh-mood) | MIT | 参考连续情绪漂移、越阈调节参数与绝不篡改他方静态人格段落原则。 |
+| **`dsh-whale-memory`** | [ljm-233/dsh-whale-memory](https://github.com/ljm-233/dsh-whale-memory) | MIT | 参考事实有效期区间与冲突保留历史行思路。 |
+| **`dsh-seed-of-memory`** | [ruiyuanyisu/dsh-seed-of-memory](https://github.com/ruiyuanyisu/dsh-seed-of-memory) | MIT | 参考信念/记忆置信度半衰期衰减与可解释取代链。 |
+| **`mneme`** | [slow-stack/mneme](https://github.com/slow-stack/mneme) | MIT | 参考会话间隙的后台巩固（Rollup/Consolidation）机制。 |
+
+---
+
+## 4. 本地神经精排、开放语料与学术方法参考（v0.2.0）
+
+| 项目 / 资源 | 来源 / 著者 | 许可证 | 用途与合规边界 |
+| :--- | :--- | :--- | :--- |
+| **`kurolace-reranker-tiny-zh-v1`** | [kurolace](https://huggingface.co/kurolace/kurolace-reranker-tiny-zh-v1) · ONNX Runtime | Apache-2.0 / MIT | **可选**本地 24MB INT8 ONNX 中文交叉编码器精排与假阳性拒答闸门（通过 `scripts/install-kurolace.mjs` 按需下载至用户目录，不随源码分发二进制）。 |
+| **`LCCC` / `KdConv` / `NaturalConv`** | Tsinghua CoAI · Tencent AI Lab | MIT / Apache-2.0 / Open Research | 通过 `scripts/bootstrap-corpus-train.mjs` 按需拉取，经去方言、去剧场腔、去 AI 味及长度分布均衡清洗后用于首轮日常口语语感自举（语料不随仓打包）。 |
+| **`SillyTavern` Character Card V3 / DualMem / PASB / Silicon Retention** | 开源社区与公开学术文献 | AGPL-3.0（仅兼容格式与研究思想，无代码复用） | 借鉴行为条件式角色卡设计、`persona_note` 主观记忆、反谄媚与注入写门控及“记忆非永久删除、按可信度自然淡出”认知架构。 |

@@ -1,7 +1,7 @@
 {
   "name": "dsh-fish-core",
-  "version": "0.1.0",
-  "description": "面向 DSH Next (0.2.2-rc.5) 的持久化人格伴侣插件：静态前缀缓存、三层双轨记忆、分人情绪与亲密演化、每日叙事日记、S5 混合路由、防污染群学习、QQ 通道与本地向量/语音/生图协同",
+  "version": "0.2.0",
+  "description": "面向 DSH Next (0.2.2-rc.5) 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB防污染三层记忆、Kurolace INT8 本地精排与拒答闸门、行为条件卡 v3、情绪与关系动力学、13项健康观测、极简渐进式工作台与 QQ/B站/抖音/多模态协同",
   "homepage": "https://github.com/Quan-Robin/dsh-fish-core#readme",
   "repository": {
     "type": "git",
@@ -19,6 +19,7 @@
     "cordis.patch.yml",
     "README.md",
     "CREDITS.md",
+    "CHANGELOG.md",
     "LICENSE",
     "docs"
   ],
@@ -39,9 +40,12 @@
     "comfyui"
   ],
   "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-tools": "*",
-    "@deepseek-ai/schemastery": "*",
-    "@deepseek-ai/dsh-llm": "*"
+    "@deepseek-ai/schemastery": "*"
+  },
+  "optionalDependencies": {
+    "onnxruntime-node": "^1.31.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-tools": {
@@ -84,6 +88,8 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "eval": "node eval/replay.mjs",
-    "setup:embedding": "node scripts/install-embedding.mjs --check"
+    "setup:embedding": "node scripts/install-embedding.mjs --check",
+    "setup:kurolace": "node scripts/install-kurolace.mjs --check",
+    "train:bootstrap": "node scripts/bootstrap-corpus-train.mjs --apply"
   }
 }
