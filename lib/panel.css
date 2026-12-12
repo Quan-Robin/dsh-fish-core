@@ -1566,6 +1566,17 @@ html[data-ds-theme-source] body:not([data-ds-dark-theme]) :is(.fc, .fc-page-shel
   .fc-group-row {
     flex-wrap: wrap;
   }
+
+  .fc-group-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .fc-group-badge {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 @container fc-panel (max-width: 480px) {

@@ -112,10 +112,10 @@ test('AffectEngine isolates per-person mood and evolves relation_ledger + person
 		assert.ok(stepB.directives.includes('不算熟'), `stranger should keep peer distance: ${stepB.directives}`);
 		assert.ok(!stepB.directives.includes('轻摩擦'), 'stranger must not receive close-friend friction directive');
 
-		// Repeated private + group positive chats raise B's intimacy & log relation_events
+		// Repeated private + group positive chats raise B's intimacy & log relation_events (spans >= 2 days for friend anti-speedrun gate)
 		let t = nowTs;
 		for (let i = 0; i < 12; i++) {
-			t += 120_000;
+			t += i === 6 ? 86_400_000 : 120_000;
 			nowTs = t;
 			evolvePersonRelation(db, {
 				ownerId: ownerB,

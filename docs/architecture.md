@@ -5,7 +5,7 @@
 ## 分层与数据流
 
 ```text
-DSH Native Session (Win/Linux/macOS/DSH-GO) / QQ (SnowLuma or Remote OneBot 11 / Milky / Official Bot)
+DSH Native Session (Win/Linux/macOS/DSH-GO) / QQ Native Bridge (OneBot 11 Forward/Reverse WS / Milky / Official Bot)
         │
         ▼
 [lib/host/platform.js + config.js]            ← 四端自动探测 + Fail-Open 安全降级配置

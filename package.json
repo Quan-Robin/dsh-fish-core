@@ -1,7 +1,7 @@
 {
   "name": "dsh-fish-core",
-  "version": "0.2.1",
-  "description": "面向 DSH Next (0.2.2-rc.5) 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB防污染三层记忆、可选 Kurolace INT8 本地精排与拒答闸门、行为条件卡 v3、情绪与十阶段关系动力学、鲸鱼娘表情包与梗词库、13项健康观测、极简渐进式工作台与 QQ/B站/抖音/多模态协同",
+  "version": "0.2.5",
+  "description": "面向 DSH Next 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB防污染记忆、Kurolace INT8 精排、5层OCC情绪与持久生理体征、仿生自主生活与私生活引擎、QQ四协议自有连接引擎（零内置SnowLuma）、表情包pHash+Bandit闭环与全量健康告警。",
   "homepage": "https://github.com/Quan-Robin/dsh-fish-core#readme",
   "repository": {
     "type": "git",

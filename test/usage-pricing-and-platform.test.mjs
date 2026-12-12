@@ -11,7 +11,7 @@ import {
 } from '../lib/models/router.js';
 import { parseSessionEventArgs } from '../lib/index.js';
 import { detectPlatform } from '../lib/host/platform.js';
-import { inspectEmbeddedSnowluma } from '../lib/channels/embedded-snowluma.js';
+import { SNOWLUMA_PATCHES } from '../lib/channels/snowluma-patches.js';
 import { SidecarSupervisor } from '../lib/runtime/supervisor.js';
 import { createRoutesHandler } from '../lib/routes.js';
 import { DEFAULT_CONFIG } from '../lib/host/config.js';
@@ -161,14 +161,13 @@ test('detectPlatform identifies Win / Linux / macOS / Android DSH-GO and Sidecar
 	assert.equal(android.capabilities.pureBm25Fallback, true);
 	assert.equal(android.capabilities.localLlamaServer, false);
 
-	const emb = inspectEmbeddedSnowluma();
-	assert.equal(emb.patchCount, 8);
-	assert.equal(emb.allPatched, true);
+	assert.equal(SNOWLUMA_PATCHES.length, 8);
 
 	const sup = new SidecarSupervisor({ getConfig: () => DEFAULT_CONFIG });
 	const st = sup.status();
 	assert.ok(st.platform && st.platform.id);
 	assert.equal(st.embedServer.optional, true);
+	assert.equal(st.patches.count, 8);
 
 	const db = openDatabase({ filePath: ':memory:' });
 	const usage = new UsageTracker(db);

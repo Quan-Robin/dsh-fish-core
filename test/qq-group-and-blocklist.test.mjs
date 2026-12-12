@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, ensureMasterPerson } from '../lib/memory/db.js';
 import { DEFAULT_CONFIG } from '../lib/host/config.js';
-import { AntiBanGuard, classifySendError, syncSnowlumaBlocklistFile } from '../lib/channels/anti-ban.js';
-import { OneBotError } from '../lib/channels/snowluma.js';
+import { AntiBanGuard, classifySendError, syncGroupBlocklistFile } from '../lib/channels/anti-ban.js';
+import { OneBotError } from '../lib/channels/onebot-forward-ws.js';
 import { buildGroupAtTextSegments, normalizeMessageEvent } from '../lib/channels/onebot.js';
 import { AffectEngine } from '../lib/affect/engine.js';
 import { ModelRouter, UsageTracker } from '../lib/models/router.js';
@@ -60,7 +60,7 @@ test('Group blocklist & user blocklist override allGroups/allowList/@bot at both
 		assert.equal(ab.checkInboundAllowed(okMsg).allow, true);
 
 		// 协议级同步文件写入校验
-		syncSnowlumaBlocklistFile(blkPath, ['555666', '666777']);
+		syncGroupBlocklistFile(blkPath, ['555666', '666777']);
 		const parsed = JSON.parse(readFileSync(blkPath, 'utf8'));
 		assert.deepEqual(parsed.blockedGroups, ['555666', '666777']);
 	} finally {

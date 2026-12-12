@@ -1,9 +1,9 @@
 {
   "id": "fish-core",
   "name": "dsh-fish-core",
-  "version": "0.2.1",
+  "version": "0.2.5",
   "displayName": "小鱼伴侣内核 (dsh-fish-core)",
-  "description": "面向 DeepSeek Harness 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB 三层记忆、可选本地 Kurolace INT8 ONNX 精排、行为条件卡 v3、情绪与十阶段关系动力学、鲸鱼娘表情包与梗词库、13 项健康观测与 QQ/B站/抖音多模态协同。",
+  "description": "面向 DeepSeek Harness 的高拟人持久化伴侣插件：5层情绪动力学与持久生理体征、仿生自主生活与夜间整理、DualMem+PASB+洞察图谱、Kurolace INT8 本地精排、QQ四协议自有连接引擎与 Nano Banana 3 鲸鱼娘表情包。",
   "entry": "./lib/index.js",
   "client": "./lib/client.js",
   "cordis": "./cordis.patch.yml",

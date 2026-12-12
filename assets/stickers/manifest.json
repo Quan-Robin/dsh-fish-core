@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "pack": "whale-girl-chibi-v1",
+  "version": 2,
+  "pack": "whale-girl-chibi-v2",
   "character": "鲸鱼娘",
   "items": [
     {
@@ -60,16 +60,16 @@
       "enabled": true
     },
     {
-      "id": "whale-sleepy",
-      "file": "whale-sleepy.png",
-      "title": "困困晚安",
+      "id": "whale-love",
+      "file": "whale-love.png",
+      "title": "啾咪比心",
       "character": "鲸鱼娘",
       "style": "chibi",
-      "caption": "戴着小睡帽抱抱枕打哈欠",
-      "tags": ["困", "困困", "晚安", "睡觉", "熬夜", "早点睡", "好累", "哈欠", "摆烂", "sleepy", "goodnight"],
-      "emotions": ["sleepy", "tired", "calm"],
-      "tones": ["soft", "calm", "warm"],
-      "scenes": ["night", "goodbye", "rest", "casual"],
+      "caption": "眨眼双手比心贴贴啾咪",
+      "tags": ["比心", "啾咪", "贴贴", "喜欢", "爱你", "么么哒", "亲亲", "心动", "love", "heart", "kiss"],
+      "emotions": ["affectionate", "happy", "warm", "playful"],
+      "tones": ["warm", "soft", "sweet"],
+      "scenes": ["praise", "comfort", "greeting", "affection"],
       "safeInDistress": true,
       "enabled": true
     },

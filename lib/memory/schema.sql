@@ -526,3 +526,158 @@ CREATE TABLE IF NOT EXISTS value_nodes (
   origin          TEXT NOT NULL DEFAULT '',
   updated_at      INTEGER NOT NULL
 );
+
+-- ── v0.2.5 五层情绪、持久生理、洞察图谱、仿生生活与私生活、表情包 Bandit、13 灯告警 ──
+CREATE TABLE IF NOT EXISTS emotion_episodes (
+  id                  TEXT PRIMARY KEY,
+  owner_id            TEXT NOT NULL DEFAULT 'user:master',
+  trigger_event_id    TEXT NOT NULL DEFAULT '',
+  occ_emotion         TEXT NOT NULL DEFAULT 'calm',
+  appraisal_json      TEXT NOT NULL DEFAULT '{}',
+  regulation_strategy TEXT NOT NULL DEFAULT 'discharge',
+  felt_label          TEXT NOT NULL DEFAULT 'calm',
+  shown_label         TEXT NOT NULL DEFAULT 'calm',
+  status              TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'broached', 'resolved', 'suppressed', 'expired')),
+  intensity           REAL NOT NULL DEFAULT 0.5,
+  broached_count      INTEGER NOT NULL DEFAULT 0,
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL,
+  resolved_at         INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_emotion_episodes_owner ON emotion_episodes(owner_id, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS body_state (
+  id              INTEGER PRIMARY KEY CHECK (id = 1),
+  hunger          REAL NOT NULL DEFAULT 0.25,
+  energy          REAL NOT NULL DEFAULT 0.78,
+  sleep_debt      REAL NOT NULL DEFAULT 0.1,
+  cold            REAL NOT NULL DEFAULT 0.0,
+  health          REAL NOT NULL DEFAULT 1.0,
+  pain            REAL NOT NULL DEFAULT 0.0,
+  cycle_day       INTEGER NOT NULL DEFAULT 1,
+  cycle_enabled   INTEGER NOT NULL DEFAULT 0,
+  illness_stage   TEXT NOT NULL DEFAULT 'none',
+  illness_until   INTEGER NOT NULL DEFAULT 0,
+  last_meal_at    INTEGER NOT NULL DEFAULT 0,
+  last_sleep_at   INTEGER NOT NULL DEFAULT 0,
+  updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS body_events (
+  id              TEXT PRIMARY KEY,
+  kind            TEXT NOT NULL,
+  delta_json      TEXT NOT NULL DEFAULT '{}',
+  note            TEXT NOT NULL DEFAULT '',
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_body_events_created ON body_events(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS insight_nodes (
+  id                TEXT PRIMARY KEY,
+  owner_id          TEXT NOT NULL DEFAULT 'user:master',
+  scope             TEXT NOT NULL DEFAULT 'private',
+  statement         TEXT NOT NULL,
+  evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+  confidence        REAL NOT NULL DEFAULT 0.65,
+  refuted           INTEGER NOT NULL DEFAULT 0,
+  use_count         INTEGER NOT NULL DEFAULT 0,
+  last_used_at      INTEGER NOT NULL DEFAULT 0,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_insight_nodes_owner ON insight_nodes(owner_id, scope, refuted, confidence DESC);
+
+CREATE TABLE IF NOT EXISTS life_events (
+  id              TEXT PRIMARY KEY,
+  day_key         TEXT NOT NULL,
+  kind            TEXT NOT NULL,
+  title           TEXT NOT NULL,
+  detail          TEXT NOT NULL DEFAULT '',
+  witnessed       INTEGER NOT NULL DEFAULT 1,
+  source          TEXT NOT NULL DEFAULT 'tick',
+  slot            TEXT NOT NULL DEFAULT '',
+  duration_min    INTEGER NOT NULL DEFAULT 15,
+  energy_delta    REAL NOT NULL DEFAULT 0,
+  mood_delta      REAL NOT NULL DEFAULT 0,
+  shared          INTEGER NOT NULL DEFAULT 0,
+  seed            INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_life_events_day ON life_events(day_key, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS private_events (
+  id              TEXT PRIMARY KEY,
+  day_key         TEXT NOT NULL,
+  kind            TEXT NOT NULL DEFAULT 'private_log',
+  content         TEXT NOT NULL,
+  fragment_hint   TEXT NOT NULL DEFAULT '',
+  mood_tint       TEXT NOT NULL DEFAULT '',
+  share_policy    TEXT NOT NULL DEFAULT 'private_only',
+  ask_count       INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_private_events_day ON private_events(day_key, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS life_draftbox (
+  id              TEXT PRIMARY KEY,
+  day_key         TEXT NOT NULL,
+  source_event_id TEXT NOT NULL DEFAULT '',
+  topic           TEXT NOT NULL,
+  draft_text      TEXT NOT NULL,
+  repeat_rate     REAL NOT NULL DEFAULT 0,
+  status          TEXT NOT NULL DEFAULT 'held' CHECK (status IN ('held', 'rephrase', 'ready', 'sent', 'dropped')),
+  revived_count   INTEGER NOT NULL DEFAULT 0,
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_life_draftbox_status ON life_draftbox(status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS sticker_items (
+  id               TEXT PRIMARY KEY,
+  file             TEXT NOT NULL,
+  source           TEXT NOT NULL DEFAULT 'bundled',
+  origin_group     TEXT NOT NULL DEFAULT '',
+  phash            TEXT NOT NULL DEFAULT '',
+  title            TEXT NOT NULL DEFAULT '',
+  caption          TEXT NOT NULL DEFAULT '',
+  tags_json        TEXT NOT NULL DEFAULT '[]',
+  emotions_json    TEXT NOT NULL DEFAULT '[]',
+  tones_json       TEXT NOT NULL DEFAULT '[]',
+  scenes_json      TEXT NOT NULL DEFAULT '[]',
+  safe_in_distress INTEGER NOT NULL DEFAULT 0,
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  reward_alpha     REAL NOT NULL DEFAULT 1.0,
+  reward_beta      REAL NOT NULL DEFAULT 1.0,
+  use_count        INTEGER NOT NULL DEFAULT 0,
+  complaint_count  INTEGER NOT NULL DEFAULT 0,
+  last_used_at     INTEGER NOT NULL DEFAULT 0,
+  created_at       INTEGER NOT NULL,
+  updated_at       INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sticker_items_phash ON sticker_items(phash);
+CREATE INDEX IF NOT EXISTS idx_sticker_items_group ON sticker_items(origin_group, enabled);
+
+CREATE TABLE IF NOT EXISTS sticker_events (
+  id              TEXT PRIMARY KEY,
+  sticker_id      TEXT NOT NULL,
+  owner_id        TEXT NOT NULL DEFAULT '',
+  channel_id      TEXT NOT NULL DEFAULT '',
+  outcome         TEXT NOT NULL,
+  reward          REAL NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sticker_events_sticker ON sticker_events(sticker_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS alert_log (
+  id              TEXT PRIMARY KEY,
+  date_key        TEXT NOT NULL,
+  metric_key      TEXT NOT NULL,
+  level           TEXT NOT NULL CHECK (level IN ('yellow', 'red')),
+  value           REAL NOT NULL DEFAULT 0,
+  threshold       REAL NOT NULL DEFAULT 0,
+  message         TEXT NOT NULL DEFAULT '',
+  resolved        INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_alert_log_date ON alert_log(date_key, level, resolved);

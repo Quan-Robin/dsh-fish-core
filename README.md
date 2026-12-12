@@ -35,8 +35,8 @@
 
 | 平台 | 运行模式 | 向量检索建议 | QQ / 媒体边车 |
 | :--- | :--- | :--- | :--- |
-| **Windows** | DSH Desktop / CLI | **可选**：纯 BM25 / 本地 `llama-server.exe` (18082) / Ollama | 支持内嵌 SnowLuma 原生组件、本地 ComfyUI (8188) 与语音 (9881) |
-| **Linux** | DSH Server / Desktop | **可选**：纯 BM25 / 系统 `llama-server` / Ollama / 远程 API | 支持内嵌 SnowLuma（需对应 `.so`）或远程 OneBot WS |
+| **Windows** | DSH Desktop / CLI | **可选**：纯 BM25 / 本地 `llama-server.exe` (18082) / Ollama | 自有四协议 QQ 引擎、本地 ComfyUI (8188) 与语音 (9881) |
+| **Linux** | DSH Server / Desktop | **可选**：纯 BM25 / 系统 `llama-server` / Ollama / 远程 API | 自有四协议 QQ 引擎或远程 OneBot WS |
 | **macOS** | DSH Desktop / CLI | **可选**：纯 BM25 / `brew install llama.cpp` / Ollama | 支持对应 `.dylib` 或远程 OneBot WS / 远程语音 HTTP |
 | **Android (DSH-GO)** | 移动端本地或远程控制 | **推荐纯 BM25 轻量模式** 或 **远程 Embedding API** | 通过 OneBot `ws://` / HTTP URL 连接局域网电脑端边车 |
 
@@ -61,15 +61,12 @@ node scripts/install-embedding.mjs --mode local-llama --model qwen3 --download
 
 ---
 
-## QQ OneBot 11 边车说明（SnowLuma 合规边界）
+## QQ 连接引擎与可选独立补丁说明
 
-> 依据上游 [SnowLuma](https://github.com/TomyJan/SnowLuma) 的许可协议第 3(d) 与第 5 条（限制未经书面许可公开再分发修改版源码与专有原生二进制），本公开仓库**不包含** `vendor/snowluma/` 源码或原生组件，仅提供本插件原创的 8 项补丁脚本（[`lib/channels/snowluma-patches.js`](./lib/channels/snowluma-patches.js)）。
+> 本插件全盘采用自研零依赖四协议连接引擎（OneBot 11 正向 WS `OneBotForwardWsChannel` / OneBot 反向 WS / Milky / 官方 Bot），不再内嵌或托管外部 SnowLuma 进程。
 >
-> - **方式一（自部署补丁）**：个人非商业自托管用户在本地执行下方脚本即可自动拉取官方上游 SnowLuma、在本地私下应用补丁并编译：
->   ```bash
->   node scripts/build-embedded-snowluma.mjs
->   ```
-> - **方式二（连接现有 OneBot 11 网关）**：直接在插件设置页填入你自己的正向 OneBot WebSocket 地址（例如 `ws://127.0.0.1:3001`）与令牌即可使用。
+> - **直接连接任意 OneBot 11 服务端**：直接在插件设置页填入你自己的正向 OneBot WebSocket 地址（例如 `ws://127.0.0.1:3001`）与令牌即可使用，或切换至反向 WS / Milky / 官方 Bot。
+> - **可选独立补丁清单（[`lib/channels/snowluma-patches.js`](./lib/channels/snowluma-patches.js)）**：保留独立静态补丁定义供需要给个人自托管上游目录打补丁时通过控制台「系统」面板手动核验/应用。
 
 ## 测试与验证
 
@@ -92,11 +89,11 @@ node --test test/*.test.mjs
 # 运行离线基准回放评测（64 组夹具）
 node eval/replay.mjs
 
-# 运行行为 A/B、Prefix 稳定性、情绪迁移与 Kurolace 精排评测
+# 运行行为 A/B、Prefix 稳定性、情绪迁移与 Kurolace 精排评测 (D1-D5)
 node eval/persona-ab.mjs
 
-# 检查本地（若已拉取）SnowLuma 8 项源码补丁状态
-node scripts/build-embedded-snowluma.mjs --check-only
+# 可选：独立 24h 仿生生活守护 / 确定性一日回放
+node scripts/fishd.mjs --replay-day 2026-12-12 --seed 42
 ```
 
 ---
@@ -105,4 +102,4 @@ node scripts/build-embedded-snowluma.mjs --check-only
 
 - 核心基础来源：**[`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)**（MIT License）—— 本插件脱胎自其持久化伴侣与生活流架构。
 - 全部整合/参考项目清单见 [CREDITS.md](./CREDITS.md)。
-- 插件本体代码采用 [MIT License](./LICENSE) 开源；如你在本地按需拉取了第三方 `SnowLuma`（仅供个人非商业自托管），请严格遵守其原始 LICENSE 与 EULA。
+- 插件本体代码采用 [MIT License](./LICENSE) 开源。

@@ -7,7 +7,7 @@ import { normalizeMessageEvent } from '../lib/channels/onebot.js';
 import { AntiBanGuard, classifySendError } from '../lib/channels/anti-ban.js';
 import { Outbox } from '../lib/channels/outbox.js';
 import { QqGateway } from '../lib/channels/qq-gateway.js';
-import { OneBotError, SnowLumaChannel } from '../lib/channels/snowluma.js';
+import { OneBotError, OneBotForwardWsChannel } from '../lib/channels/onebot-forward-ws.js';
 import { AffectEngine } from '../lib/affect/engine.js';
 import { ModelRouter, UsageTracker } from '../lib/models/router.js';
 import { DialoguePipeline } from '../lib/dialogue/pipeline.js';
@@ -276,14 +276,11 @@ test('QQ Gateway supports markRead, setTyping(1->0), friend_recall cancellation,
 	db.close();
 });
 
-test('SnowLumaChannel handles status=async, friendsLoaded=false, wsUrl port token lookup, and QqGateway strips failing replyTo without tripping breaker', async () => {
-	let tokenPortQueried = null;
-	const ch = new SnowLumaChannel({
-		getConfig: () => ({ wsUrl: 'ws://127.0.0.1:4105', accessToken: '' }),
-		findToken: ({ port }) => { tokenPortQueried = port; return { token: 'tok-port' }; }
+test('OneBotForwardWsChannel handles status=async, friendsLoaded=false, and QqGateway strips failing replyTo without tripping breaker', async () => {
+	const ch = new OneBotForwardWsChannel({
+		getConfig: () => ({ wsUrl: 'ws://127.0.0.1:4105', accessToken: 'tok-port' })
 	});
-	ch.prefetchToken();
-	assert.equal(tokenPortQueried, 4105);
+	assert.equal(ch.buildUrl(), 'ws://127.0.0.1:4105/?access_token=tok-port');
 	assert.equal(ch.isFriend('999888'), true, 'must allow before friends list finishes loading');
 
 	// status: 'async' should resolve rather than reject
@@ -331,9 +328,9 @@ test('SnowLumaChannel handles status=async, friendsLoaded=false, wsUrl port toke
 	db.close();
 });
 
-test('SnowLumaChannel.send expands timeout to 45s for record media and normalizes bare user IDs', async () => {
+test('OneBotForwardWsChannel.send expands timeout to 45s for record media and normalizes bare user IDs', async () => {
 	const callOpts = [];
-	const ch = new SnowLumaChannel({
+	const ch = new OneBotForwardWsChannel({
 		getConfig: () => ({ wsUrl: 'ws://127.0.0.1:3001', accessToken: 'tok' })
 	});
 	ch.call = async (action, params, timeoutMs) => {

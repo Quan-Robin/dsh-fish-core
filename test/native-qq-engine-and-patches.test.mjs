@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
 import { openDatabase, ensureMasterPerson } from '../lib/memory/db.js';
 import { DEFAULT_CONFIG } from '../lib/host/config.js';
-import { EMBEDDED_SNOWLUMA_ROOT, inspectEmbeddedSnowluma } from '../lib/channels/embedded-snowluma.js';
+import { SNOWLUMA_PATCHES, applyPatchesToDir } from '../lib/channels/snowluma-patches.js';
+import { OneBotForwardWsChannel } from '../lib/channels/onebot-forward-ws.js';
 import { SidecarSupervisor } from '../lib/runtime/supervisor.js';
 import { detectRepetitionLoop, runSlopGate, scoreSlop } from '../lib/expression/slop-gate.js';
-import { buildStaticPersona, compileDynamicContext } from '../lib/scene/compiler.js';
+import { buildStaticPersona } from '../lib/scene/compiler.js';
 import { DialoguePipeline, SleepTimeConsolidator } from '../lib/dialogue/pipeline.js';
 import { addMemory } from '../lib/memory/store.js';
 import { exportBackupSnapshot, importBackupSnapshot } from '../lib/memory/backup.js';
@@ -20,36 +23,33 @@ import { AntiBanGuard } from '../lib/channels/anti-ban.js';
 import { Outbox } from '../lib/channels/outbox.js';
 import { QqGateway } from '../lib/channels/qq-gateway.js';
 
-test('Embedded SnowLuma v2.4.2 preserves upstream license/manifest and verifies all 8 patches cleanly (present or absent)', () => {
-	const info = inspectEmbeddedSnowluma();
-	assert.equal(info.embedded, true);
-	assert.equal(info.targetQqVersion, '9.9.19.34740');
-	if (info.hasSource) {
-		assert.equal(info.hasLicense, true);
-		assert.equal(info.hasEula, true);
-		assert.equal(info.upstream?.repository, 'https://github.com/TomyJan/SnowLuma.git');
-		assert.equal(info.upstream?.commit, 'f2ea3354f8bbe8672cbb4ae6a2b4e1fbeff44faf');
-		assert.equal(info.patchCount, 8);
-		assert.equal(info.allPatched, true, JSON.stringify(info.patches));
-		assert.ok(existsSync(join(EMBEDDED_SNOWLUMA_ROOT, 'UPSTREAM-NOTICE.md')));
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-		const noticeTxt = readFileSync(join(EMBEDDED_SNOWLUMA_ROOT, 'UPSTREAM-NOTICE.md'), 'utf8');
-		assert.ok(noticeTxt.includes('TomyJan/SnowLuma.git'));
-		assert.ok(noticeTxt.includes('SNOWLUMA_NATIVE_DIR'));
+test('Embedded SnowLuma files are completely removed while native OneBotForwardWsChannel and standalone 8 patches remain', () => {
+	for (const removed of [
+		'lib/channels/embedded-snowluma.js',
+		'scripts/build-embedded-snowluma.mjs',
+		'lib/channels/snowluma.js',
+		'lib/channels/snowluma-token.js'
+	]) {
+		assert.equal(existsSync(join(REPO_ROOT, removed)), false, `${removed} should be removed`);
 	}
+
+	assert.equal(SNOWLUMA_PATCHES.length, 8);
+	assert.equal(typeof applyPatchesToDir, 'function');
+	assert.equal(typeof OneBotForwardWsChannel, 'function');
 
 	const sup = new SidecarSupervisor({ getConfig: () => DEFAULT_CONFIG });
 	const st = sup.status();
-	assert.equal(st.snowluma.embedded, true);
-	if (info.hasSource) {
-		assert.equal(st.snowluma.allPatched, true);
-		assert.equal(st.snowluma.patchCount, 8);
-		assert.equal(sup.checkSnowlumaPatches().ok, true);
-	}
+	assert.equal(st.snowluma, undefined);
+	assert.equal(st.patches.standalone, true);
+	assert.equal(st.patches.count, 8);
+	const chk = sup.checkPatches();
+	assert.equal(chk.ok, true);
+	assert.equal(chk.patchCount, 8);
 });
 
 test('Bilibili community upgrades: Fish-Slop S11-S13, repetition loop, wenyan/cat static stability, gentle decay & backup hash guard', async () => {
-	// 1. 鱼八股 S11-S13 检测与尾词死循环检测
 	const s11 = scoreSlop('这个我认，比之前的都重，你自己掂量', { scene: 'casual_chat', userLength: 10 });
 	assert.equal(s11.pass, false);
 	assert.ok(s11.hits.some((h) => h.code === 'S11'));
@@ -62,14 +62,13 @@ test('Bilibili community upgrades: Fish-Slop S11-S13, repetition loop, wenyan/ca
 	const gateLoop = await runSlopGate({ text: '那就这样吧好好好好', scene: 'casual_chat', soften: false });
 	assert.equal(gateLoop.looped, true);
 
-	// 2. wenyan / cat_fewshot 静态前缀 100% 字节不变 + 群聊空召回防硬接提示
 	const wenyan1 = buildStaticPersona({ ...DEFAULT_CONFIG.persona, styleMode: 'wenyan' });
 	const wenyan2 = buildStaticPersona({ ...DEFAULT_CONFIG.persona, styleMode: 'wenyan' });
 	assert.equal(sha256Hex(wenyan1), sha256Hex(wenyan2));
 	assert.ok(wenyan1.includes('文言破八股范式'));
 
 	const db = openDatabase({ filePath: ':memory:' });
-	let fakeNow = new Date('2026-06-01T14:00:00').getTime();
+	const fakeNow = new Date('2026-06-01T14:00:00').getTime();
 	const cfg = structuredClone(DEFAULT_CONFIG);
 
 	try {
@@ -110,7 +109,6 @@ test('Bilibili community upgrades: Fish-Slop S11-S13, repetition loop, wenyan/ca
 		});
 		assert.ok(!nextTurn.dynamicContext.includes('[一次性防复读微调]'));
 
-		// 3. DSH-Soul 2.3 渐进遗忘：>30天未访问普通记忆温柔衰减，保底 >= 0.15
 		const oldTs = fakeNow - 40 * 86_400_000;
 		const oldMem = addMemory(db, { ownerId: 'user:master', scope: 'private', kind: 'fact', content: '四十天前吃过一顿火锅', importance: 0.5, confidence: 0.8, now: oldTs });
 		const cons = new SleepTimeConsolidator(db, { now: () => fakeNow });
@@ -119,7 +117,6 @@ test('Bilibili community upgrades: Fish-Slop S11-S13, repetition loop, wenyan/ca
 		const updatedConfidence = db.prepare('SELECT confidence FROM memory_atoms WHERE id = ?').get(oldMem.id).confidence;
 		assert.ok(updatedConfidence < 0.8 && updatedConfidence >= 0.15);
 
-		// 4. 备份档案 SHA-256 完整性校验 + 基线冲突保护
 		const snap = exportBackupSnapshot(db, { ownerId: 'user:master', now: fakeNow });
 		assert.ok(snap.integrityHash);
 		const tampered = { ...snap, memories: [] };
@@ -131,7 +128,7 @@ test('Bilibili community upgrades: Fish-Slop S11-S13, repetition loop, wenyan/ca
 	}
 });
 
-test('Full QQ 9.9.19 capabilities (14 domains), safety gate, QzoneGuard caps/dedup, and all OneBot notices/requests', async () => {
+test('Full QQ 9.9.19 capabilities (16 domains), safety gate, QzoneGuard caps/dedup, and all OneBot notices/requests', async () => {
 	const db = openDatabase({ filePath: ':memory:' });
 	const cfg = structuredClone(DEFAULT_CONFIG);
 	cfg.qq.enabled = true;
@@ -164,29 +161,25 @@ test('Full QQ 9.9.19 capabilities (14 domains), safety gate, QzoneGuard caps/ded
 		assert.ok(catalogInfo.totalActions >= 160);
 		assert.ok(QQ_ACTION_CATALOG.create_flash_task.qq9919Feature);
 
-		// 1. 权限与屏蔽拦截
 		await assert.rejects(() => caps.invoke('set_group_kick', { group_id: 123, user_id: 456 }, { isMaster: false }), /权限不足/);
 		await assert.rejects(() => caps.invoke('set_group_sign', { group_id: '777888' }, { isMaster: true }), /\[group_blocked\]/);
 
-		// 2. QQ 9.9.19 闪传 & AI 声聊 & 群待办 & 群打卡 & 收藏正常转发并清理敏感标签
 		await caps.flashTransfer.createTask({ name: '归档包', paths: ['a.zip'] }, { isMaster: true });
 		await caps.groupExtras.sendAiRecord({ group_id: '123456', character: 'lucy', text: '<think>secret</think>你好呀' }, { isMaster: true });
 		assert.equal(called.find((c) => c.action === 'send_group_ai_record').params.text, '你好呀');
 		await caps.groupExtras.setTodo({ group_id: '123456', message_seq: '10' }, { isMaster: true });
 		await caps.profile.createCollection({ title: '备忘' }, { isMaster: true });
 
-		// 3. QZone 每日发文上限=1 与同动态点赞去重
 		await caps.qzone.postShuoShuo('第一条说说 <think>internal</think>sk-1234567890abcdef123456', {}, { isMaster: true });
 		assert.ok(!called.find((c) => c.action === 'send_qzone_msg').params.content.includes('sk-1234567890abcdef'));
 		await assert.rejects(() => caps.qzone.postShuoShuo('第二条超限说说', {}, { isMaster: true }), /qzone_daily_post_cap_reached/);
 		await caps.qzone.likeFeed({ tid: 'feed-99', uin: '20002' }, { isMaster: true });
 		await assert.rejects(() => caps.qzone.likeFeed({ tid: 'feed-99', uin: '20002' }, { isMaster: true }), /qzone_duplicate_interaction/);
 
-		// 4. 全量 Segment & Notice & Request 解析，以及 bot_offline 自动暂停和屏蔽群加群请求自动拒绝
 		const segRes = segmentsToText([
 			{ type: 'json', data: { prompt: '[QQ音乐] 晴天' } },
 			{ type: 'location', data: { title: '海边' } },
-			buildDiceSegmentCompat()
+			{ type: 'dice', data: {} }
 		]);
 		assert.ok(segRes.text.includes('晴天') && segRes.text.includes('海边') && segRes.text.includes('掷骰子'));
 		assert.equal(buildForwardNode({ userId: '1', nickname: 'a', content: 'hi' }).type, 'node');
@@ -224,7 +217,3 @@ test('Full QQ 9.9.19 capabilities (14 domains), safety gate, QzoneGuard caps/ded
 		db.close();
 	}
 });
-
-function buildDiceSegmentCompat() {
-	return { type: 'dice', data: {} };
-}

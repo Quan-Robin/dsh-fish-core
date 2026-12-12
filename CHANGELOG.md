@@ -1,5 +1,24 @@
 # 更新日志（Changelog）
 
+## [0.2.5] - 2026-12-12
+
+### 移除内置 SnowLuma，全盘原生自有 QQ 连接引擎
+- 彻底移除内置 `SnowLuma` 启动器、token 抓取器与构建脚本，统一使用自研 [`OneBotForwardWsChannel`](./lib/channels/onebot-forward-ws.js)、反向 WebSocket、Milky 与官方 QQ Bot 四协议引擎；仅保留独立可选的 [`snowluma-patches.js`](./lib/channels/snowluma-patches.js) 外部兼容补丁检查。
+- 废弃 `syncSnowlumaBlocklistFile` 写入路径，统一迁移为 `syncGroupBlocklistFile`（保留兼容别名）。
+
+### 5 层情绪动力学、全量 6 参接入与持久化生理体征（v3 P0）
+- 升级 [`lib/affect/appraisal.js`](./lib/affect/appraisal.js) 与 [`lib/affect/engine.js`](./lib/affect/engine.js)：实装 OCC 评估、PAD 三维 `dominance` + 半衰期衰减、72h 心境漂移、`emotion_episodes` 情绪事件与 4 种调节策略；`computeAffectParams` 全部 6 个调制参数（`lenScale`、`bubbleScale`、`emojiP`、`initiativeBias`、`patienceTurns`、`punctDensity`）已全量接入回复、切气泡、表情与主动调度主链路。
+- 实装 `activeDates` 硬门槛（挚友 `>= 2` 天、知己/挚爱 `>= 3` 天）与 `applyWeeklyGrowth` 周末人格演化消费。
+- 新增 [`lib/persona/body.js`](./lib/persona/body.js)（`body_state` / `body_events` 持久化表），按步长计算饥饿/体力/寒意/疲惫/可选轻病弧线，严格守住 `<= 8%` 提及红线与危机让路。
+
+### 仿生自主生活与私生活引擎（`lib/life/*` + `fishd`）
+- 新增全套 [`lib/life/`](./lib/life/engine.js) 15 模块与独立守护进程 [`scripts/fishd.mjs`](./scripts/fishd.mjs)：昼夜 Beta 作息与 7 日防漂移、单调 `sleepPressure`、4 驱力互斥抑制、DMN 空闲充电、`40%–70%` 出神率阈值竞争、真实锚定活动池（`witnessed: true`）、心流+饱腹、4 档 Token 代谢、`private_events`（`<=120` 字泄出+第 3 次追问转话题+双视角日记）、`life_draftbox`（可解释 `repeatRate%`+分享门控）、`(s, p, o)` 事实三元组零矛盾审计与睡眠记忆固化；配套 4 路响应时机决策器 [`lib/respond/timing.js`](./lib/respond/timing.js)（`now | after | afterTask | silent`）。
+
+### 双通道三明治黑话学习、洞察图谱、表情包 pHash+Bandit 与健康告警
+- 新增 [`lib/dialogue/batch-learner.js`](./lib/dialogue/batch-learner.js)：适应性切片 + 边界候选识别 + 三明治卡片 2-Pass 学习、贝叶斯置信更新（`0.55–0.95`）及最近 3 批次热词与 KV 事务回滚。
+- 表情包仓库升级至 `version: 2`（Nano Banana 3 重绘鲸鱼娘 10 张 + 商店图标），补齐群聊 64 位 pHash 入站采集（500 张/200MB LRU）、Bandit 反馈加权与 7 天 `-6` 连发惩罚。
+- 新增 [`lib/memory/insights.js`](./lib/memory/insights.js) 可反驳洞察节点、`raw_logs` 完整性核验与灾备重建、`open_loops` 30 分钟回应确认、`memory_edges` / `cue.weight` 衰减与强化、N37–N46 健康告警与 3 日红灯保守降级。
+
 ## [0.2.1] - 2026-12-10
 
 ### 人物关系动力学与全量旧数据升级（Relations & Legacy Upgrade）

@@ -220,7 +220,7 @@ test('SlangStore scope isolation, DiaryWriter daily note, Vault archive/restore/
 		});
 		const st = sup.status();
 		assert.equal(st.embedServer.port, 18082);
-		assert.equal(st.snowluma.blocklistFile, blocklistPath);
+		assert.equal(st.patches.blocklistFile, blocklistPath);
 		sup.startEmbedServer();
 		assert.equal(sup.status().embedServer.running, true);
 		sup.stopAll();

@@ -193,14 +193,14 @@ test('sticker HTTP routes and DSH manifests + client ES5 syntax are valid', asyn
 
 	// Manifest & package checks (pnpm 11 safe: no build-script optionalDependencies)
 	const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-	assert.equal(pkg.version, '0.2.1');
+	assert.equal(pkg.version, '0.2.5');
 	assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml');
 	assert.equal(pkg.optionalDependencies, undefined);
 	assert.equal(pkg.peerDependenciesMeta?.['onnxruntime-node']?.optional, true);
 	assert.ok(fs.existsSync(path.join(REPO_ROOT, 'cordis.patch.yml')));
 
 	const dshManifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'dsh.plugin.json'), 'utf8'));
-	assert.equal(dshManifest.version, '0.2.1');
+	assert.equal(dshManifest.version, '0.2.5');
 	assert.equal(dshManifest.cordis, './cordis.patch.yml');
 	assert.ok(fs.existsSync(path.join(REPO_ROOT, dshManifest.icon)));
 	const iconBytes = fs.readFileSync(path.join(REPO_ROOT, 'assets', 'icon-180.png'));

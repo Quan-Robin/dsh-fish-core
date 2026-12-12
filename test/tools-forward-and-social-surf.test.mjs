@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG } from '../lib/host/config.js';
 import { mountCompanionAgent } from '../lib/host/adapter.js';
 import { createRoutesHandler } from '../lib/routes.js';
 import { formatForwardNodes, normalizeMessageEvent, segmentsToText } from '../lib/channels/onebot.js';
-import { SnowLumaChannel } from '../lib/channels/snowluma.js';
+import { OneBotForwardWsChannel } from '../lib/channels/onebot-forward-ws.js';
 import { AntiBanGuard } from '../lib/channels/anti-ban.js';
 import { FishShield } from '../lib/channels/fish-shield.js';
 import { GroupLearner, SlangStore } from '../lib/dialogue/life-loop.js';
@@ -203,8 +203,8 @@ test('Forward messages: OneBot parsing, nested formatting, channel fallback, QqG
 	assert.ok(formatted.text.includes('丙: 套娃里的话'));
 	assert.equal(formatted.images.length, 1);
 
-	// 3) SnowLuma getForwardMessage falls back from { id } to { message_id }
-	const ch = new SnowLumaChannel({ wsUrl: 'ws://127.0.0.1:3001' });
+	// 3) OneBotForwardWsChannel getForwardMessage falls back from { id } to { message_id }
+	const ch = new OneBotForwardWsChannel({ wsUrl: 'ws://127.0.0.1:3001' });
 	const calls = [];
 	ch.call = async (action, params) => {
 		calls.push({ action, params });

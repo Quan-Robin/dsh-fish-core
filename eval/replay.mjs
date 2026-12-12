@@ -12,7 +12,7 @@ import { scoreSlop } from '../lib/expression/slop-gate.js';
 import { AntiBanGuard, classifySendError } from '../lib/channels/anti-ban.js';
 import { normalizeMessageEvent } from '../lib/channels/onebot.js';
 import { ModelRouter, estimateCostCny } from '../lib/models/router.js';
-import { OneBotError } from '../lib/channels/snowluma.js';
+import { OneBotError } from '../lib/channels/onebot-forward-ws.js';
 import { WorkingMemoryConflictError, WorkingMemoryStore } from '../lib/memory/runtime.js';
 import { applyRecallQualityPolicy } from '../lib/retrieval/quality.js';
 import { findRelatedByEntity } from '../lib/memory/entities.js';
@@ -22,7 +22,7 @@ import { planSilentWakeCompaction } from '../lib/host/compactor.js';
 import { archiveSession, restoreArchive, searchArchives } from '../lib/memory/vault.js';
 import { FishShield, isCleanLearningLine } from '../lib/channels/fish-shield.js';
 import { GroupLearner, SlangStore } from '../lib/dialogue/life-loop.js';
-import { inspectEmbeddedSnowluma } from '../lib/channels/embedded-snowluma.js';
+import { SNOWLUMA_PATCHES } from '../lib/channels/snowluma-patches.js';
 import { detectRepetitionLoop } from '../lib/expression/slop-gate.js';
 import { SleepTimeConsolidator } from '../lib/dialogue/pipeline.js';
 import { exportBackupSnapshot, importBackupSnapshot } from '../lib/memory/backup.js';
@@ -278,10 +278,9 @@ async function runEval() {
 		db.close();
 	}
 
-	// 11. 内嵌 SnowLuma + B站经验升级 + QQ 9.9.19 全功能适配 (8组 -> 总计 64 组)
+	// 11. 独立补丁与自有引擎 + B站经验升级 + QQ 9.9.19 全功能适配 (8组 -> 总计 64 组)
 	{
-		const emb = inspectEmbeddedSnowluma();
-		record('full_qq_9919', '内嵌 SnowLuma 8 补丁与许可清单就绪', emb.allPatched && emb.hasLicense && emb.hasEula && emb.patchCount === 8);
+		record('full_qq_9919', '可选独立补丁清单 (8 项) 与自有引擎就绪', SNOWLUMA_PATCHES.length === 8);
 
 		const fishSlopEval = scoreSlop('这个我认，比之前的都重，好嘛', { scene: 'casual_chat', userLength: 10 });
 		record('full_qq_9919', 'B站鱼八股 S11-S13 精准拦截', !fishSlopEval.pass && fishSlopEval.hits.some((h) => h.code === 'S11'));

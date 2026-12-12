@@ -55,6 +55,7 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 		assert.deepEqual(tools.sort(), [
 			'comfy_generate_image',
 			'fish_forget',
+			'fish_life_state',
 			'fish_note_search',
 			'fish_open_loop',
 			'fish_persona_studio',
@@ -117,13 +118,9 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 		assert.equal(shieldGet.ok, true);
 		assert.ok(shieldGet.entries.some((e) => e.user_id === '2854196301' && e.status === 'shielded'));
 
-		const slInfo = await callApi('GET', '/snowluma/info');
-		assert.equal(slInfo.ok, true);
-		if (slInfo.hasSource) {
-			assert.equal(slInfo.allPatched, true);
-			assert.equal(slInfo.patchCount, 8);
-		}
-		assert.equal(slInfo.targetQqVersion, '9.9.19.34740');
+		const patchChk = await callApi('GET', '/sidecars/patches/check');
+		assert.equal(patchChk.ok, true);
+		assert.equal(patchChk.patchCount, 8);
 
 		const qqCaps = await callApi('GET', '/qq/capabilities');
 		assert.equal(qqCaps.ok, true);
@@ -137,9 +134,7 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 		assert.equal(statusRes.qq.groupBlockCount, 1);
 		assert.equal(statusRes.qq.userBlockCount, 1);
 		assert.equal(statusRes.learning.manualShielded, 1);
-		if (statusRes.snowlumaEmbedded.hasSource) {
-			assert.equal(statusRes.snowlumaEmbedded.allPatched, true);
-		}
+		assert.equal(statusRes.sidecars.patches.count, 8);
 		assert.ok(statusRes.qqCapabilities.totalActions >= 150);
 
 		const mwSearch = await callApi('GET', '/memewiki/search?q=kskbl');
@@ -150,8 +145,15 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 		const recOut = await toolDefs.get('fish_recall').execute({ query: '测试' });
 		const memeOut = await toolDefs.get('search_meme_wiki').execute({ query: 'kskbl' });
 		const shieldOut = await toolDefs.get('fish_shield_bot').execute({ action: 'list' });
-		for (const outVal of [remOut, recOut, memeOut, shieldOut]) {
+		const stickerOut = await toolDefs.get('fish_send_sticker').execute({ action: 'list' });
+		const lifeStatusOut = await toolDefs.get('fish_life_state').execute({ action: 'status' });
+		const lifeMealOut = await toolDefs.get('fish_life_state').execute({ action: 'meal', note: '测试干饭' });
+		const lifeInsightsOut = await toolDefs.get('fish_life_state').execute({ action: 'insights' });
+		for (const outVal of [remOut, recOut, memeOut, shieldOut, stickerOut, lifeStatusOut, lifeMealOut, lifeInsightsOut]) {
 			assert.equal(typeof outVal, 'string');
+		}
+		for (const jsonOut of [stickerOut, lifeStatusOut, lifeMealOut, lifeInsightsOut]) {
+			assert.equal(JSON.parse(jsonOut).ok, true);
 		}
 
 		const panel = buildPanelHtmlSnapshot(statusRes, null);
