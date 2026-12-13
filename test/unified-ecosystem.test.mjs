@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, ensureMasterPerson } from '../lib/memory/db.js';
@@ -209,11 +209,18 @@ test('SlangStore scope isolation, DiaryWriter daily note, Vault archive/restore/
 		assert.equal(searchArchives(db, {}).length, 0);
 
 		// SidecarSupervisor mock spawn & blocklist env
+		const bin = join(tmpDir, 'mock-llama-server');
+		const model = join(tmpDir, 'mock-embedding.gguf');
+		writeFileSync(bin, '');
+		writeFileSync(model, '');
+		cfg.sidecars = { ...cfg.sidecars, llamaServerBin: bin, embedModelPath: model };
 		let capturedEnv = null;
 		const sup = new SidecarSupervisor({
 			getConfig: () => cfg,
 			blocklistFilePath: blocklistPath,
 			spawnImpl: (_bin, _args, opts) => {
+				assert.equal(_bin, bin);
+				assert.equal(_args[_args.indexOf('-m') + 1], model);
 				capturedEnv = opts?.env;
 				return { pid: 43210, killed: false, exitCode: null, kill() { this.killed = true; } };
 			}
@@ -224,7 +231,8 @@ test('SlangStore scope isolation, DiaryWriter daily note, Vault archive/restore/
 		sup.startEmbedServer();
 		assert.equal(sup.status().embedServer.running, true);
 		sup.stopAll();
-		assert.equal(capturedEnv, undefined); // embedServer does not need custom env
+		const hasProxy = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].some(key => process.env[key] || process.env[key.toLowerCase()]);
+		assert.equal(capturedEnv !== undefined, hasProxy || cfg.network?.proxyMode === 'custom');
 	} finally {
 		db.close();
 		rmSync(tmpDir, { recursive: true, force: true });

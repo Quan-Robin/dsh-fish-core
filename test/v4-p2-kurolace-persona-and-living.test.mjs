@@ -296,6 +296,8 @@ test('Group addressee anti-hijack, user_open_loops heuristic + timing pickup, Pe
 	const turn = await pipeline.prepareTurn({ ownerId: 'user:master', scope: 'private', channel: 'dsh', text: '今天好无聊啊在发呆' });
 	assert.ok(turn.dynamicContext.includes('[认知视角]'));
 	assert.ok(turn.dynamicContext.includes('冰美式'));
+	assert.equal(db.prepare("SELECT last_broached_at FROM open_loops WHERE id = 'lp1'").get().last_broached_at, 0);
+	pipeline.finishTurn({ turnId: turn.turnId, replyText: '对了，面试那家公司怎么样啦？' });
 	const broachedRow = db.prepare("SELECT last_broached_at, reminder_count FROM open_loops WHERE id = 'lp1'").get();
 	assert.ok(Number(broachedRow?.last_broached_at) > 0);
 	assert.equal(Number(broachedRow?.reminder_count), 0);

@@ -130,6 +130,18 @@ CREATE TABLE IF NOT EXISTS style_exemplars (
 );
 CREATE INDEX IF NOT EXISTS idx_exemplar_scene ON style_exemplars(scene_tag, score DESC);
 
+-- 仅记录有明确对象的新问答；旧样例和公开种子没有个人归属。
+CREATE TABLE IF NOT EXISTS style_exemplar_origins (
+  exemplar_id  TEXT PRIMARY KEY NOT NULL REFERENCES style_exemplars(id) ON DELETE CASCADE,
+  owner_id     TEXT NOT NULL,
+  channel      TEXT NOT NULL CHECK (channel IN ('qq_private', 'qq_group', 'dsh')),
+  group_id     TEXT NOT NULL DEFAULT '',
+  full_hash    TEXT NOT NULL,
+  row_hash     TEXT NOT NULL,
+  CHECK ((channel = 'qq_group') = (group_id <> ''))
+);
+CREATE INDEX IF NOT EXISTS idx_exemplar_origin_scope ON style_exemplar_origins(owner_id, channel, group_id);
+
 CREATE TABLE IF NOT EXISTS style_fingerprint (
   key             TEXT PRIMARY KEY,
   value_json      TEXT NOT NULL,

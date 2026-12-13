@@ -30,7 +30,7 @@
 
 | 项目名称 | 来源 / 著者 | 许可证 | 用途与合规边界 |
 | :--- | :--- | :--- | :--- |
-| **SnowLuma (`v2.4.2`)** *(适配接口，不随仓分发)* | [TomyJan/SnowLuma](https://github.com/TomyJan/SnowLuma) | SnowLuma Source-Available Non-Commercial License v1.0 | 依据其许可第 3(d) 与第 5 条，公开仓库不随仓分发 SnowLuma 修改版源码或专有原生二进制，仅开源自包含补丁脚本（`lib/channels/snowluma-patches.js`）与本地按需拉取构建脚本（`scripts/build-embedded-snowluma.mjs`），**仅供个人非商业自托管使用**。 |
+| **SnowLuma (`v2.4.2`)** *(适配接口，不随仓分发)* | [TomyJan/SnowLuma](https://github.com/TomyJan/SnowLuma) | SnowLuma Source-Available Non-Commercial License v1.0 | 依据其许可第 3(d) 与第 5 条，公开仓库不随仓分发 SnowLuma 修改版源码或专有原生二进制，提供自包含补丁脚本（`lib/channels/snowluma-patches.js`），**仅供个人非商业自托管使用**。 |
 | **SillyTavern World Info 规范** | SillyTavern 社区 | AGPL-3.0（仅兼容其 JSON 条目格式，无代码复用） | 兼容导入世界书条目格式（关键词 / `/regex/i` 沙箱定时匹配 / 作用域隔离 / 字符预算上限）。 |
 | **llama.cpp & Qwen3-Embedding / BGE-M3** | ggerganov/llama.cpp · QwenLM · BAAI | MIT / Apache-2.0 | **完全可选**的本地 OpenAI 兼容 `/v1/embeddings` 推理支持，也可换用 Ollama 或远程 API 或零安装纯 BM25 模式。 |
 | **ComfyUI / Qwen3-TTS / SenseVoiceSmall** | Comfy-Org · QwenLM · FunAudioLLM | GPL-3.0 / Apache-2.0 / MIT | **完全可选**的本地或局域网 HTTP 视觉生图与语音显存协同适配器（默认关闭，不绑定特定路径）。 |

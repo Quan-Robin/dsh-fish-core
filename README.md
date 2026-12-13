@@ -1,6 +1,6 @@
 # dsh-fish-core
 
-![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.2.1](https://img.shields.io/badge/Version-0.2.1-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
+![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.2.5](https://img.shields.io/badge/Version-0.2.5-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
 
 > **重要声明：本插件基于 [`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)（MIT License）架构思想重构并持续演进。**
 >
@@ -68,6 +68,12 @@ node scripts/install-embedding.mjs --mode local-llama --model qwen3 --download
 > - **直接连接任意 OneBot 11 服务端**：直接在插件设置页填入你自己的正向 OneBot WebSocket 地址（例如 `ws://127.0.0.1:3001`）与令牌即可使用，或切换至反向 WS / Milky / 官方 Bot。
 > - **可选独立补丁清单（[`lib/channels/snowluma-patches.js`](./lib/channels/snowluma-patches.js)）**：保留独立静态补丁定义供需要给个人自托管上游目录打补丁时通过控制台「系统」面板手动核验/应用。
 
+## 使用边界
+
+- 主动提醒目前经 QQ 投递。面板支持主人私聊和群聊，加入队列不等于送达。旧桌面提醒可在面板取消。只用 DSH 桌面时，可在具备 Schedule 服务的宿主中使用「自动化任务」，选择要接收指令的对话，宿主需在投递时运行。两套队列互不迁移。
+- 手工纠错遇到同主题的多条记录，需要指定要替换的记忆。后台整理会另存新陈述并保留旧条目。删除联系人会同时移除明确归属该人的个人记忆、关系和提醒，不清理外部聊天日志或无个人归属的群资料。
+- 允许学习且回复已确认时，插件在本地保存近期回复形式、规则及用过的梗编号，供重开后避重。这份记录不含回复原文，最多保留 200 个会话范围，14 天后不再读取。生活记录是角色模拟，整理片单或翻收藏不代表真实观看视频。
+
 ## 测试与验证
 
 ```bash
@@ -83,7 +89,7 @@ npm run upgrade:legacy
 # 导入本地旧版 dsh-fish-soul 表情包并自动派生标签（可选）
 npm run import:stickers
 
-# 运行全部单元测试与集成测试 (190+ 用例)
+# 运行全部单元测试与集成测试（真实 ONNX 测试需要本地运行库和权重）
 node --test test/*.test.mjs
 
 # 运行离线基准回放评测（64 组夹具）

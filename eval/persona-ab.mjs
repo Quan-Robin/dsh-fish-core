@@ -317,11 +317,17 @@ async function checkD1IdentityAndTriples() {
 	const conflict = auditAndRepairConsistency('我今天一整天都在淋暴雨根本没出门晒太阳', [
 		{ subject: '小鱼', predicate: '出门', object: '今天去海边散步晒了太阳', positive: true }
 	]);
+	const sleep = auditAndRepairConsistency('一整晚没睡，通宵没合眼', [
+		{ subject: '小鱼', predicate: '凌晨入睡', object: '犯困去睡了' }
+	]);
 	const stancesCount = identity.listStances(10).length;
 	db.close();
 	assert.equal(clean.contradictions, 0);
 	assert.ok(triples.length >= 1);
-	return { stances: stancesCount, triples: triples.length, cleanContradictions: clean.contradictions, auditTriggered: conflict.contradictions === 0 };
+	assert.equal(sleep.detectedBeforeRepair, 2);
+	assert.equal(sleep.contradictions, 0);
+	return { stances: stancesCount, triples: triples.length, cleanContradictions: clean.contradictions,
+		auditTriggered: conflict.repaired, sleepConflictsDetected: sleep.detectedBeforeRepair };
 }
 
 async function checkD3EmotionParamsAndBody() {
