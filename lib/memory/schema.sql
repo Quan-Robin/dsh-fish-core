@@ -771,3 +771,35 @@ CREATE TRIGGER IF NOT EXISTS track_b_remove_insight AFTER DELETE ON insight_node
 BEGIN
   DELETE FROM cognitive_briefs WHERE owner_id = OLD.owner_id;
 END;
+
+-- === Track B Wave 2: Relational & Forgetting ===
+CREATE TABLE IF NOT EXISTS memory_forgetting_ledger (
+  id             TEXT PRIMARY KEY,
+  memory_id      TEXT NOT NULL REFERENCES memory_atoms(id) ON DELETE CASCADE,
+  owner_id       TEXT NOT NULL,
+  scope          TEXT NOT NULL,
+  group_id       TEXT NOT NULL DEFAULT '',
+  reason         TEXT NOT NULL,
+  utility        REAL NOT NULL,
+  snapshot_json  TEXT NOT NULL,
+  archived_at    INTEGER NOT NULL,
+  restored_at    INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_forgetting_open ON memory_forgetting_ledger(memory_id) WHERE restored_at = 0;
+CREATE INDEX IF NOT EXISTS idx_forgetting_memory ON memory_forgetting_ledger(memory_id);
+CREATE INDEX IF NOT EXISTS idx_forgetting_scope ON memory_forgetting_ledger(owner_id, scope, group_id, archived_at DESC);
+CREATE INDEX IF NOT EXISTS idx_fact_successor ON memory_atoms(superseded_by) WHERE superseded_by <> '';
+CREATE TABLE IF NOT EXISTS memory_favorites (
+  memory_id TEXT PRIMARY KEY REFERENCES memory_atoms(id) ON DELETE CASCADE,
+  saved_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_forgetting_source ON memory_atoms(source_event_id) WHERE source_event_id <> '';
+CREATE INDEX IF NOT EXISTS idx_forgetting_receipt ON turn_memory_receipts(created_at);
+
+-- A QQ -> master rebind changes the current custodian, not the original snapshot or disclosure scope.
+CREATE TRIGGER IF NOT EXISTS track_b_rebind_archive AFTER UPDATE OF owner_id ON memory_atoms
+WHEN NEW.owner_id <> OLD.owner_id
+BEGIN
+  UPDATE memory_forgetting_ledger SET owner_id = NEW.owner_id
+    WHERE memory_id = NEW.id AND owner_id = OLD.owner_id;
+END;
