@@ -693,3 +693,81 @@ CREATE TABLE IF NOT EXISTS alert_log (
   created_at      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_alert_log_date ON alert_log(date_key, level, resolved);
+
+-- === Track B: Cognitive Core ===
+-- One plan per legacy alarm. Deleting a person/alarm also revokes outstanding desktop receipts.
+CREATE TABLE IF NOT EXISTS timeline_intents (
+  alarm_id       TEXT PRIMARY KEY REFERENCES proactive_alarms(id) ON DELETE CASCADE,
+  intent         TEXT NOT NULL,
+  window_start   INTEGER NOT NULL,
+  window_end     INTEGER NOT NULL CHECK (window_end > window_start),
+  angles_json    TEXT NOT NULL DEFAULT '[]',
+  loop_id        TEXT NOT NULL DEFAULT '',
+  last_decision  TEXT NOT NULL DEFAULT 'scheduled',
+  reason         TEXT NOT NULL DEFAULT '',
+  decided_at     INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS timeline_signals (
+  owner_id       TEXT NOT NULL,
+  channel_id     TEXT NOT NULL,
+  busy_until     INTEGER NOT NULL DEFAULT 0,
+  mood           TEXT NOT NULL DEFAULT 'neutral',
+  updated_at     INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, channel_id)
+);
+CREATE TABLE IF NOT EXISTS desktop_pending_proactives (
+  id             TEXT PRIMARY KEY,
+  alarm_id       TEXT NOT NULL UNIQUE REFERENCES proactive_alarms(id) ON DELETE CASCADE,
+  owner_id       TEXT NOT NULL,
+  channel_id     TEXT NOT NULL,
+  prompt         TEXT NOT NULL,
+  created_at     INTEGER NOT NULL,
+  expires_at     INTEGER NOT NULL CHECK (expires_at > created_at)
+);
+CREATE INDEX IF NOT EXISTS idx_desktop_scope ON desktop_pending_proactives(owner_id, channel_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_desktop_expiry ON desktop_pending_proactives(expires_at);
+CREATE INDEX IF NOT EXISTS idx_timeline_loop ON timeline_intents(loop_id);
+-- Close pending occurrences atomically for every resolution path, including nightly expiry.
+CREATE TRIGGER IF NOT EXISTS track_b_close_followup AFTER UPDATE OF status ON open_loops
+WHEN OLD.status = 'open' AND NEW.status <> 'open'
+BEGIN
+  UPDATE timeline_intents SET last_decision = 'cancel', reason = 'closed', decided_at = NEW.updated_at
+    WHERE loop_id = NEW.id AND alarm_id IN (SELECT id FROM proactive_alarms WHERE owner_id = NEW.owner_id AND status IN ('active','paused'));
+  DELETE FROM desktop_pending_proactives WHERE owner_id = NEW.owner_id AND alarm_id IN (SELECT alarm_id FROM timeline_intents WHERE loop_id = NEW.id);
+  UPDATE proactive_alarms SET status = 'cancelled', updated_at = NEW.updated_at
+    WHERE owner_id = NEW.owner_id AND status IN ('active','paused') AND id IN (SELECT alarm_id FROM timeline_intents WHERE loop_id = NEW.id);
+END;
+
+CREATE TABLE IF NOT EXISTS cognitive_briefs (
+  owner_id       TEXT PRIMARY KEY,
+  brief          TEXT NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS belief_candidates (
+  owner_id       TEXT NOT NULL,
+  scope          TEXT NOT NULL,
+  group_id       TEXT NOT NULL DEFAULT '',
+  fingerprint    TEXT NOT NULL,
+  evidence_hash  TEXT NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, scope, group_id, fingerprint)
+);
+-- Derived private facts must not live past deletion, edits, correction or refutation.
+CREATE TRIGGER IF NOT EXISTS track_b_invalidate_atom AFTER UPDATE OF status, content ON memory_atoms
+WHEN OLD.scope = 'private' AND (OLD.status <> NEW.status OR OLD.content <> NEW.content)
+BEGIN
+  DELETE FROM cognitive_briefs WHERE owner_id = OLD.owner_id;
+END;
+CREATE TRIGGER IF NOT EXISTS track_b_remove_atom AFTER DELETE ON memory_atoms WHEN OLD.scope = 'private'
+BEGIN
+  DELETE FROM cognitive_briefs WHERE owner_id = OLD.owner_id;
+END;
+CREATE TRIGGER IF NOT EXISTS track_b_invalidate_insight AFTER UPDATE OF refuted, statement ON insight_nodes
+WHEN OLD.scope = 'private' AND (OLD.refuted <> NEW.refuted OR OLD.statement <> NEW.statement)
+BEGIN
+  DELETE FROM cognitive_briefs WHERE owner_id = OLD.owner_id;
+END;
+CREATE TRIGGER IF NOT EXISTS track_b_remove_insight AFTER DELETE ON insight_nodes WHEN OLD.scope = 'private'
+BEGIN
+  DELETE FROM cognitive_briefs WHERE owner_id = OLD.owner_id;
+END;
