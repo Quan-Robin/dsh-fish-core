@@ -67,6 +67,7 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 			'fish_remember',
 			'fish_schedule_alarm',
 			'fish_send_sticker',
+			'fish_shared_space',
 			'fish_shield_bot',
 			'fish_social_surf',
 			'fish_speak_voice',
@@ -149,10 +150,11 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 		const lifeStatusOut = await toolDefs.get('fish_life_state').execute({ action: 'status' });
 		const lifeMealOut = await toolDefs.get('fish_life_state').execute({ action: 'meal', note: '测试干饭' });
 		const lifeInsightsOut = await toolDefs.get('fish_life_state').execute({ action: 'insights' });
-		for (const outVal of [remOut, recOut, memeOut, shieldOut, stickerOut, lifeStatusOut, lifeMealOut, lifeInsightsOut]) {
+		const sharedTimelineOut = await toolDefs.get('fish_shared_space').execute({ action: 'timeline' });
+		for (const outVal of [remOut, recOut, memeOut, shieldOut, stickerOut, lifeStatusOut, lifeMealOut, lifeInsightsOut, sharedTimelineOut]) {
 			assert.equal(typeof outVal, 'string');
 		}
-		for (const jsonOut of [stickerOut, lifeStatusOut, lifeMealOut, lifeInsightsOut]) {
+		for (const jsonOut of [stickerOut, lifeStatusOut, lifeMealOut, lifeInsightsOut, sharedTimelineOut]) {
 			assert.equal(JSON.parse(jsonOut).ok, true);
 		}
 
