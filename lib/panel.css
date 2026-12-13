@@ -970,6 +970,9 @@ html[data-ds-theme-source] body:not([data-ds-dark-theme]) :is(.fc, .fc-page-shel
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .fc-item-head {
@@ -1559,6 +1562,22 @@ html[data-ds-theme-source] body:not([data-ds-dark-theme]) :is(.fc, .fc-page-shel
 
   .fc-slider {
     width: 100%;
+  }
+
+  .fc-input,
+  .fc-select {
+    max-width: 100% !important;
+  }
+
+  .fc-tag {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .fc-item-head > * {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 

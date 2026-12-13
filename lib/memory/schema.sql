@@ -693,3 +693,46 @@ CREATE TABLE IF NOT EXISTS alert_log (
   created_at      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_alert_log_date ON alert_log(date_key, level, resolved);
+
+-- === Track A: Shared Space ===
+CREATE TABLE IF NOT EXISTS inside_jokes (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  phrase          TEXT NOT NULL,
+  meaning         TEXT NOT NULL DEFAULT '',
+  origin_context  TEXT NOT NULL DEFAULT '',
+  use_count       INTEGER NOT NULL DEFAULT 0,
+  last_used_at    INTEGER NOT NULL DEFAULT 0,
+  cooldown_until  INTEGER NOT NULL DEFAULT 0,
+  archived        INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL,
+  UNIQUE (owner_id, phrase)
+);
+CREATE INDEX IF NOT EXISTS idx_inside_jokes_owner ON inside_jokes(owner_id, archived, cooldown_until);
+
+CREATE TABLE IF NOT EXISTS shared_artifacts (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  kind            TEXT NOT NULL DEFAULT 'moment',
+  title           TEXT NOT NULL,
+  detail          TEXT NOT NULL DEFAULT '',
+  media_ref       TEXT NOT NULL DEFAULT '',
+  mood_tint       TEXT NOT NULL DEFAULT '',
+  pinned          INTEGER NOT NULL DEFAULT 0,
+  dedupe_key      TEXT NOT NULL DEFAULT '',
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shared_artifacts_owner ON shared_artifacts(owner_id, pinned DESC, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS coplay_sessions (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  channel_id      TEXT NOT NULL DEFAULT 'dsh:main',
+  game_type       TEXT NOT NULL,
+  state_json      TEXT NOT NULL DEFAULT '{}',
+  status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')),
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_coplay_active ON coplay_sessions(owner_id, channel_id, status);
