@@ -1,6 +1,7 @@
 {
   "name": "dsh-fish-core",
   "version": "0.2.5",
+  "icon": "./assets/icon-180.png",
   "description": "面向 DSH Next 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+PASB防污染记忆、Kurolace INT8 精排、5层OCC情绪与持久生理体征、仿生自主生活与私生活引擎、QQ四协议自有连接引擎（零内置SnowLuma）、表情包pHash+Bandit闭环与全量健康告警。",
   "homepage": "https://github.com/Quan-Robin/dsh-fish-core#readme",
   "repository": {
@@ -20,6 +21,7 @@
     "cordis.patch.yml",
     "dsh.plugin.json",
     "screenshots.json",
+    "locale",
     "README.md",
     "CREDITS.md",
     "CHANGELOG.md",
@@ -68,14 +70,18 @@
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./dsh.plugin.json": "./dsh.plugin.json",
     "./screenshots.json": "./screenshots.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon-180.png",
     "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.13.0",
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "dsh": {
+    "manifestVersion": 1,
     "compatibility": {
-      "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+      "dsh": ">=0.2.2-rc.1 <0.4.0-0"
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -83,11 +89,10 @@
     "client": {
       "platform": "web",
       "inject": [
-        "slots"
+        "@deepseek-ai/dsh-client-ui-slots"
       ],
       "external": [
-        "react",
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "react"
       ]
     }
   },

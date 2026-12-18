@@ -229,16 +229,17 @@ test('VectorWorker skips vec_meta initialization when embedder is offline and va
 
 // ---------- Batch 2 & 3A: Router / JSON / Slop / Compiler / Pipeline ----------
 
-test('ModelRouter preserves Pro+high in private chat and adapts Flash effort (medium casual vs high complex) in qq_group', () => {
+test('ModelRouter preserves Pro+high in private chat and adapts Flash effort (low casual vs high complex on DeepSeek) in qq_group', () => {
 	const cfg = structuredClone(DEFAULT_CONFIG);
 	const router = new ModelRouter(() => cfg);
 
 	assert.equal(router.selectRoute({ taskType: 'chat', channel: 'dsh' }).model, 'deepseek-v4-pro');
 	assert.equal(router.selectRoute({ taskType: 'chat', channel: 'qq_private' }).reasoningEffort, 'high');
 
+	// DSH 0.3 dsh-llm-deepseek/src/serialize.ts 仅支持 off / low / high / max（不支持 medium）
 	const casualGrp = router.selectRoute({ taskType: 'chat', channel: 'qq_group', scene: 'casual_chat', complexity: 'normal' });
 	assert.equal(casualGrp.model, 'deepseek-flash');
-	assert.equal(casualGrp.reasoningEffort, 'medium');
+	assert.equal(casualGrp.reasoningEffort, 'low');
 
 	const supportGrp = router.selectRoute({ taskType: 'chat', channel: 'qq_group', scene: 'emotional_support', complexity: 'normal' });
 	assert.equal(supportGrp.reasoningEffort, 'high');

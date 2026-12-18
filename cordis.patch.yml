@@ -1,4 +1,4 @@
-# dsh-fish-core bundle patch for DSH Next (0.2.2-rc.5)
+# dsh-fish-core bundle patch for DSH 0.3.0-rc.3 (compatible with 0.2.2-rc.1+)
 - insert:
     - id: fish-core
       name: 'dsh-fish-core'
@@ -36,3 +36,7 @@
                 - 若用户想一键切回开源默认鲸鱼娘或某个模板，也可调用 `reset_default` 或 `apply_template`。
               complete: true
               includeRuntimeContext: false
+          - id: optional-working-directory-context
+            name: '@deepseek-ai/dsh-working-directory-context'
+            config:
+              required: false
