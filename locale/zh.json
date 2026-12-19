@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "小鱼伴侣内核 (dsh-fish-core)",
-    "description": "面向 DeepSeek Harness 的高拟人持久化伴侣插件：静态前缀缓存、DualMem+Kurolace INT8 精排记忆、5 层情绪与生理体征、仿生自主生活循环、语音通话舱与 QQ 自有连接引擎。"
+    "description": "面向 DeepSeek Harness（含 0.3.0-rc.3）的持久化伴侣插件：静态前缀缓存、DualMem+Kurolace INT8 精排记忆、FBC-Loop 功能级仿生认知闭环、5 层情绪与生理体征、DSH Peer 权限门控、语音通话舱与 QQ 自有连接引擎。"
   }
 }

@@ -1,5 +1,24 @@
 # 更新日志（Changelog）
 
+## [0.3.0] - 2026-12-19
+
+### DSH 0.3.0-rc.3 宿主兼容、权限门控与分类声明
+- 适配 DSH `0.3.0-rc.3` 运行时与 React 19 经典 ES5 客户端；`engines.dsh` 与 `compatibility.dsh` 升级为带显式预发布分支的 `>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0`，并在 `package.json` / `dsh.plugin.json` 补齐 `category: "identity"`。
+- 非只读诊断类 HTTP 路由通过 [`lib/host/gate.js`](./lib/host/gate.js) 强制执行 DSH WebServer Peer 鉴权门控；新增主人专属日常陪伴预设。
+
+### Flash-1214 拟人化、群聊 G1–G6 生态控制与深学 H1–H5
+- 升级默认全栈 Flash-1214 思考分层路由，补强群聊语境生态控制、节奏混排与深度学习流程。
+
+### 陪伴溯源与隐私撤回（Track A + Track B / B-2）
+- 实装作品作者归属校验、跨频道分工交接、30 天选择性时间遗忘与联系人遗忘全表事务清理。
+- 补齐 12 项陪伴审计漏口修复（工作记忆有效窗、拒绝话题停问收敛、QQ 私聊断点隔离、只读心境衰减预览、共看会话过期清理与事件池休息保底等）。
+
+### FBC-Loop 功能级仿生认知闭环与 Track A+ 接线
+- **C1 可逆突触标记与逆向捕获**：[`lib/cognition/synaptic-tag.js`](./lib/cognition/synaptic-tag.js) 消费 6 维 OCC 显著性，支持精确分区正向打标、确定性关联桥与 PRP 逆向捕获账本（`memory_capture_ledger`），源原子失效/删除时同事务精确回滚。
+- **C2 双锚点建构性 DMN 与睡眠心境闭环**：[`lib/life/dmn.js`](./lib/life/dmn.js) 接入重要度加权蓄能、2-hop 阻尼 PPR（[`graph.js`](./lib/memory/graph.js)）与只读日摘远锚兜底（[`rollups.js`](./lib/memory/rollups.js)）；`private_thoughts` 追加溯源列与读写双校验；修复睡眠巩固 `residualMoodPct` 持久化写回与 `tick.js` `affectEngine` 透传。
+- **C3 / C4 伴侣 EVC 仲裁与五脑区脱敏遥测**：[`lib/cognition/evc-governor.js`](./lib/cognition/evc-governor.js) 复用 Beta-Bernoulli Bandit 更新骨架实现硬钳制跨轮结果信用；扩展 `SoulEventBus`、`GET /cognition/telemetry` 与工作台默认折叠的 SVG 五脑区状态环。
+- **Track A+ 记忆与检索接线**：`store.js`、`temporal-forgetting.js`、`recall.js`、`open-loops.js` 与 `rollups.js` 全量接入事务级撤回、30 天捕获防误归档保护与 14 天衰减微加成（`<= +0.03`）。
+
 ## [0.2.5] - 2026-12-12
 
 ### 移除内置 SnowLuma，全盘原生自有 QQ 连接引擎

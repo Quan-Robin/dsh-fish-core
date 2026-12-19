@@ -524,11 +524,15 @@ CREATE TABLE IF NOT EXISTS rituals (
 CREATE INDEX IF NOT EXISTS idx_rituals_owner ON rituals(owner_id, count DESC);
 
 CREATE TABLE IF NOT EXISTS private_thoughts (
-  id              TEXT PRIMARY KEY,
-  kind            TEXT NOT NULL DEFAULT 'cringe',
-  content         TEXT NOT NULL,
-  used_count      INTEGER NOT NULL DEFAULT 0,
-  created_at      INTEGER NOT NULL
+  id                   TEXT PRIMARY KEY,
+  kind                 TEXT NOT NULL DEFAULT 'cringe',
+  content              TEXT NOT NULL,
+  used_count           INTEGER NOT NULL DEFAULT 0,
+  created_at           INTEGER NOT NULL,
+  owner_id             TEXT NOT NULL DEFAULT 'user:master',
+  scope                TEXT NOT NULL DEFAULT 'private',
+  source_atom_ids_json TEXT NOT NULL DEFAULT '[]',
+  status               TEXT NOT NULL DEFAULT 'active'
 );
 
 CREATE TABLE IF NOT EXISTS value_nodes (
@@ -846,3 +850,70 @@ BEGIN
   UPDATE memory_forgetting_ledger SET owner_id = NEW.owner_id
     WHERE memory_id = NEW.id AND owner_id = OLD.owner_id;
 END;
+
+-- === v0.3 FBC-Loop 功能级仿生认知闭环（混搭 Build vs. Borrow）===
+CREATE TABLE IF NOT EXISTS memory_synaptic_tags (
+  id             TEXT PRIMARY KEY,
+  atom_id        TEXT NOT NULL,
+  owner_id       TEXT NOT NULL DEFAULT 'user:master',
+  scope          TEXT NOT NULL DEFAULT 'private',
+  group_id       TEXT NOT NULL DEFAULT '',
+  salience       REAL NOT NULL DEFAULT 0.25,
+  occ_emotion    TEXT NOT NULL DEFAULT 'calm',
+  created_at     INTEGER NOT NULL,
+  expires_at     INTEGER NOT NULL,
+  captured_count INTEGER NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT 'tagged'
+);
+CREATE INDEX IF NOT EXISTS idx_syn_tags_part ON memory_synaptic_tags(owner_id, scope, group_id, status, expires_at DESC);
+CREATE INDEX IF NOT EXISTS idx_syn_tags_atom ON memory_synaptic_tags(atom_id);
+
+CREATE TABLE IF NOT EXISTS memory_capture_ledger (
+  id                  TEXT PRIMARY KEY,
+  src_id              TEXT NOT NULL,
+  dst_id              TEXT NOT NULL,
+  edge_type           TEXT NOT NULL,
+  tag_atom_id         TEXT NOT NULL,
+  captured_by_atom_id TEXT NOT NULL,
+  owner_id            TEXT NOT NULL DEFAULT 'user:master',
+  scope               TEXT NOT NULL DEFAULT 'private',
+  group_id            TEXT NOT NULL DEFAULT '',
+  delta               REAL NOT NULL DEFAULT 0,
+  prev_weight         REAL NOT NULL DEFAULT 0,
+  existed_before      INTEGER NOT NULL DEFAULT 1,
+  status              TEXT NOT NULL DEFAULT 'active',
+  created_at          INTEGER NOT NULL,
+  revoked_at          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_cap_ledger_atoms ON memory_capture_ledger(tag_atom_id, captured_by_atom_id, status);
+CREATE INDEX IF NOT EXISTS idx_cap_ledger_edge ON memory_capture_ledger(src_id, dst_id, edge_type, status);
+
+CREATE TABLE IF NOT EXISTS cognition_evc_bandit (
+  bucket_key TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  alpha      REAL NOT NULL DEFAULT 2.0,
+  beta       REAL NOT NULL DEFAULT 2.0,
+  w_rel      REAL NOT NULL DEFAULT 1.0,
+  w_mem      REAL NOT NULL DEFAULT 0.85,
+  w_int      REAL NOT NULL DEFAULT 0.95,
+  w_tok      REAL NOT NULL DEFAULT 0.35,
+  trials     INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (bucket_key, action)
+);
+
+CREATE TABLE IF NOT EXISTS cognition_turn_decisions (
+  turn_id       TEXT PRIMARY KEY,
+  owner_id      TEXT NOT NULL,
+  scope         TEXT NOT NULL DEFAULT 'private',
+  group_id      TEXT NOT NULL DEFAULT '',
+  bucket_key    TEXT NOT NULL,
+  action        TEXT NOT NULL,
+  evc_score     REAL NOT NULL DEFAULT 0,
+  features_json TEXT NOT NULL DEFAULT '{}',
+  credited      INTEGER NOT NULL DEFAULT 0,
+  credit_reward REAL NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL,
+  credited_at   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_evc_dec_part ON cognition_turn_decisions(owner_id, scope, group_id, credited, created_at DESC);

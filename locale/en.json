@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Fish Core companion",
-    "description": "Persistent AI companion core for DeepSeek Harness with static KV-cache persona, DualMem + Kurolace INT8 memory, 5-layer affect dynamics, biomimetic life loop, and multi-protocol QQ gateway."
+    "description": "Persistent AI companion core for DeepSeek Harness (including 0.3.0-rc.3) with static KV-cache persona, DualMem + Kurolace INT8 memory, FBC-Loop cognitive loop, 5-layer affect dynamics, DSH Peer route auth, voice call studio, and multi-protocol QQ gateway."
   }
 }

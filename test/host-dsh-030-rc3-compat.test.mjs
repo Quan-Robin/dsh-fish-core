@@ -53,21 +53,24 @@ function cmpSemver(a, b) {
 function satisfiesSimpleRange(version, range) {
 	const v = parseSemver(version);
 	assert.ok(v, `invalid version ${version}`);
-	const parts = String(range).trim().split(/\s+/);
-	for (const part of parts) {
-		const m = /^(>=|<=|>|<|=)?(.+)$/.exec(part);
-		assert.ok(m, `invalid comparator ${part}`);
-		const op = m[1] || '=';
-		const target = parseSemver(m[2]);
-		assert.ok(target, `invalid target ${m[2]}`);
-		const c = cmpSemver(v, target);
-		if (op === '>=' && !(c >= 0)) return false;
-		if (op === '<=' && !(c <= 0)) return false;
-		if (op === '>' && !(c > 0)) return false;
-		if (op === '<' && !(c < 0)) return false;
-		if (op === '=' && c !== 0) return false;
-	}
-	return true;
+	return String(range).split('||').some((branch) => {
+		const parts = branch.trim().split(/\s+/).filter(Boolean);
+		if (parts.length === 0) return false;
+		for (const part of parts) {
+			const m = /^(>=|<=|>|<|=)?(.+)$/.exec(part);
+			assert.ok(m, `invalid comparator ${part}`);
+			const op = m[1] || '=';
+			const target = parseSemver(m[2]);
+			assert.ok(target, `invalid target ${m[2]}`);
+			const c = cmpSemver(v, target);
+			if (op === '>=' && !(c >= 0)) return false;
+			if (op === '<=' && !(c <= 0)) return false;
+			if (op === '>' && !(c > 0)) return false;
+			if (op === '<' && !(c < 0)) return false;
+			if (op === '=' && c !== 0) return false;
+		}
+		return true;
+	});
 }
 
 test('DSH 0.3.0-rc.3 manifest, engines.dsh range, display locales, icon and cordis.patch.yml are valid', () => {
@@ -77,11 +80,13 @@ test('DSH 0.3.0-rc.3 manifest, engines.dsh range, display locales, icon and cord
 	const zhLocale = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'locale', 'zh.json'), 'utf8'));
 	const patchYml = fs.readFileSync(path.join(REPO_ROOT, 'cordis.patch.yml'), 'utf8');
 
-	assert.equal(pkg.version, '0.2.5');
-	assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.4.0-0');
+	assert.equal(pkg.version, '0.3.0');
+	assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
 	assert.equal(pkg.dsh?.manifestVersion, 1);
-	assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.4.0-0');
-	assert.equal(dshPlugin.compatibility?.dsh, '>=0.2.2-rc.1 <0.4.0-0');
+	assert.equal(pkg.dsh?.category, 'identity');
+	assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
+	assert.equal(dshPlugin.category, 'identity');
+	assert.equal(dshPlugin.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
 
 	assert.equal(pkg.dsh?.client?.platform, 'web');
 	assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-slots'));

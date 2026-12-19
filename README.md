@@ -1,12 +1,12 @@
 # dsh-fish-core
 
-![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.2.5](https://img.shields.io/badge/Version-0.2.5-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
+![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.3.0](https://img.shields.io/badge/Version-0.3.0-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
 
 > **重要声明：本插件基于 [`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)（MIT License）架构思想重构并持续演进。**
 >
 > 关于所有被整合、参考与改进的社区插件与开源项目来源、许可协议与边界声明，请完整查阅 [CREDITS.md](./CREDITS.md) 与 [CHANGELOG.md](./CHANGELOG.md)。
 
-面向 **DeepSeek Harness (`DSH Next` / `DSH Core 0.2.2-rc.5` / `DSH-GO` Android)** 的高拟人开源持久化伴侣核心插件：**Zero-Leak 静态前缀缓存**、**DualMem + PASB 防污染三层记忆**、**Kurolace INT8 ONNX 本地跨编码器精排与拒答闸门**、**行为条件卡 v3 + 自我身份账本**、**S1–S20 反 AI 味门控**、**情绪与关系动力学**、**极简渐进式工作台 UI** 与 **QQ / B站·抖音养人味 / 多模态协同**。
+面向 **DeepSeek Harness (`DSH 0.3.0-rc.3` / `0.2.2-rc.1+` / `DSH-GO` Android)** 的本地持久化伴侣核心插件：**Zero-Leak 静态前缀缓存**、**DualMem + PASB 防污染三层记忆**、**Kurolace INT8 ONNX 本地跨编码器精排与拒答闸门**、**FBC-Loop 功能级仿生认知闭环（可逆突触标记捕获 / 双锚点 DMN / EVC 仲裁与五脑区脱敏遥测）**、**DSH WebServer Peer 权限门控**、**5 层情绪与关系动力学**、**极简渐进式工作台 UI** 与 **QQ / B站·抖音养人味 / 语音通话舱**。
 
 ---
 
