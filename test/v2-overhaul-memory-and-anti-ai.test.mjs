@@ -233,7 +233,7 @@ test('ModelRouter preserves Pro+high in private chat and adapts Flash effort (lo
 	const cfg = structuredClone(DEFAULT_CONFIG);
 	const router = new ModelRouter(() => cfg);
 
-	assert.equal(router.selectRoute({ taskType: 'chat', channel: 'dsh' }).model, 'deepseek-v4-pro');
+	assert.equal(router.selectRoute({ taskType: 'chat', channel: 'dsh' }).model, 'deepseek-flash');
 	assert.equal(router.selectRoute({ taskType: 'chat', channel: 'qq_private' }).reasoningEffort, 'high');
 
 	// DSH 0.3 dsh-llm-deepseek/src/serialize.ts 仅支持 off / low / high / max（不支持 medium）

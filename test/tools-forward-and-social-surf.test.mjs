@@ -112,7 +112,7 @@ test('Master companion turns open host tools (ops_bash / ops_discover_tools / MC
 	}));
 	assert.deepEqual(
 		assembled.sections.map((s) => s.name),
-		['harness:identity', 'tool:ops_bash', 'mcp:browser']
+		['tool:ops_bash', 'mcp:browser']
 	);
 
 	const preExec = masterFake.listeners.get('tools/pre-execute')[0];

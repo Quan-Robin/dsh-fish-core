@@ -235,7 +235,7 @@ test('SocialFeedLearner 一键刷 B站+抖音、v41f 提炼黑话、反哺 v4p �
 		channel: 'qq_private',
 		text: '我家猫猫半夜也差点头脑发昏把门反锁'
 	});
-	assert.equal(privMatched.route.model, 'deepseek-v4-pro');
+	assert.equal(privMatched.route.model, 'deepseek-flash');
 	assert.ok(privMatched.dynamicContext.includes('[B站/抖音活人弹幕与神评语感参考'));
 	assert.ok(privMatched.dynamicContext.includes('[刚刷到的相关热梗见闻'));
 	assert.ok(privMatched.dynamicContext.includes('猫猫'));

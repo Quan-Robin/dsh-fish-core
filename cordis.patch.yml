@@ -3,6 +3,111 @@
     - id: fish-core
       name: 'dsh-fish-core'
 
+    # ── 原生 DSH Agent 预设：主人专属陪伴（屏蔽 coding 工具，开放基础工具） ──
+    - id: preset-fish-core-master-companion
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fish-core-master-companion
+        name: 小鱼陪伴 · 主人专属
+        description: 主人专属日常陪伴预设：屏蔽编程/终端工具与 coding-agent 提示词，开放联网、只读/读图、日程、文档、展示、待办与提问等基础工具。
+        order: 9
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                我是你的长期日常陪伴搭子。相比任何外部知识与工具，我更在乎这段对话里真实发生过的记忆、细节和感受。我顺着对方话里的具体事情自然聊天，不写舞台括号动作，不摆客服菜单，记不清就直说记不清。
+              complete: true
+              includeRuntimeContext: false
+          - id: optional-working-directory-context
+            name: '@deepseek-ai/dsh-working-directory-context'
+            config:
+              required: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── 原生 DSH Agent 预设：小鱼陪伴日常对话（屏蔽宿主 coding-agent 提示词） ──
+    - id: preset-fish-core-companion
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fish-core-companion
+        name: 小鱼陪伴 · 日常对话
+        description: 专属日常陪伴对话预设：屏蔽 DSH 默认编程助手身份提示词，挂载小鱼静态人格与中文关系压缩。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                我是你的长期日常陪伴搭子。相比任何外部知识与工具，我更在乎这段对话里真实发生过的记忆、细节和感受。我顺着对方话里的具体事情自然聊天，不写舞台括号动作，不摆客服菜单，记不清就直说记不清。
+              complete: true
+              includeRuntimeContext: false
+          - id: optional-working-directory-context
+            name: '@deepseek-ai/dsh-working-directory-context'
+            config:
+              required: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: false
+              readImage: true
+              write: false
+              edit: false
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+
     # ── 原生 DSH Agent 预设：在 DSH 对话中直接进入「人格创作模式」 ────────────
     - id: preset-fish-core-persona-creator
       name: '@deepseek-ai/dsh-agent-preset'

@@ -40,9 +40,9 @@ test('ModelRouter implements S5 Hybrid vs flash_only, ROOMY_TOKENS=8000 expansio
 	let cfg = structuredClone(DEFAULT_CONFIG);
 	const router = new ModelRouter(() => cfg);
 
-	// S5 默认：私聊纯文本走 deepseek-v4-pro (high 默认防草稿外泄)，视觉/工具走 deepseek-flash (high)，后台消化走 deepseek-flash (off)
+	// 全栈默认：私聊/视觉/工具默认走 deepseek-flash (high)，后台消化走 deepseek-flash (off)，仍支持显式切换 deepseek-v4-pro
 	const s5Private = router.selectRoute({ taskType: 'chat', channel: 'qq_private', hasImages: false, hasTools: false });
-	assert.equal(s5Private.model, 'deepseek-v4-pro');
+	assert.equal(s5Private.model, 'deepseek-flash');
 	assert.equal(s5Private.reasoningEffort, 'high');
 
 	const s5Vision = router.selectRoute({ taskType: 'chat', channel: 'qq_private', hasImages: true });
@@ -68,12 +68,15 @@ test('ModelRouter implements S5 Hybrid vs flash_only, ROOMY_TOKENS=8000 expansio
 	const flashRoute = router.selectRoute({ taskType: 'chat', channel: 'qq_private' });
 	assert.equal(flashRoute.model, 'deepseek-flash');
 
-	// 用 agent.model.select 与 agent/request hook 验证契约
+	// 用 agent.model.select 与 agent/request hook 验证契约（含显式切换 deepseek-v4-pro 兼容）
+	cfg.models.strategy = 's5_hybrid';
+	cfg.models.privateModel = 'deepseek-v4-pro';
+	const s5ProPrivate = router.selectRoute({ taskType: 'chat', channel: 'qq_private', hasImages: false, hasTools: false });
 	const selectedCalls = [];
-	await router.applySelection({ model: { select: async (spec) => selectedCalls.push(spec) } }, s5Private);
+	await router.applySelection({ model: { select: async (spec) => selectedCalls.push(spec) } }, s5ProPrivate);
 	assert.deepEqual(selectedCalls[0], { provider: 'deepseek', model: 'deepseek-v4-pro', reasoningEffort: 'high' });
 
-	const reqHook = router.createRequestHook(() => s5Private);
+	const reqHook = router.createRequestHook(() => s5ProPrivate);
 	const hooked = await reqHook({}, async () => ({ model: 'deepseek-v4-pro', maxTokens: 1000 }));
 	assert.equal(hooked.temperature, 1.05);
 	assert.equal(hooked.maxTokens, 4000);

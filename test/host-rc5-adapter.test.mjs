@@ -93,7 +93,7 @@ test('DSH 0.2.2-rc.5 Prefix Cache Invariant: static section stays byte-identical
 			{ name: 'fish-core:persona', text: 'persona' }
 		]
 	}));
-	assert.deepEqual(assembled.sections.map((s) => s.name), ['harness:identity', 'fish-core:persona']);
+	assert.deepEqual(assembled.sections.map((s) => s.name), ['fish-core:persona']);
 
 	const preStep = fake.listeners.get('agent/pre-step')[0].handler;
 	const stepOut = await preStep({}, async () => ({

@@ -49,6 +49,7 @@ test('ModelRouter.applySelection forces reasoningEffort when cur omits it, cache
 	const defaultGroup = router.selectRoute({ taskType: 'chat', channel: 'qq_group' });
 	assert.equal(defaultGroup.model, 'deepseek-flash');
 	cfg.models.useProInGroup = true;
+	cfg.models.privateModel = 'deepseek-v4-pro';
 	const proGroup = router.selectRoute({ taskType: 'chat', channel: 'qq_group' });
 	assert.equal(proGroup.model, 'deepseek-v4-pro');
 	assert.equal(proGroup.reasoningEffort, 'high');

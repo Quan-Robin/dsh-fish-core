@@ -191,12 +191,18 @@ test('DSH 0.3 adapter prevents dual-complete conflict, isolates CUA/document too
 		shadowDeploymentPersona: true
 	});
 
-	assert.equal(sections.length, 2);
-	assert.equal(sections[0].name, 'deployment:persona-prefix');
+	assert.equal(sections.length, 4);
+	assert.equal(sections[0].name, 'harness:identity');
 	assert.equal(sections[0].complete, false);
-	assert.equal(sections[0].order, -20);
-	assert.equal(sections[1].name, 'fish-core:persona');
-	assert.equal(sections[1].complete, true);
+	assert.equal(sections[0].order, 0);
+	assert.equal(sections[1].name, 'deployment:persona-prefix');
+	assert.equal(sections[1].complete, false);
+	assert.equal(sections[1].order, -20);
+	assert.equal(sections[2].name, 'deployment:persona-suffix');
+	assert.equal(sections[2].complete, false);
+	assert.equal(sections[2].order, 0);
+	assert.equal(sections[3].name, 'fish-core:persona');
+	assert.equal(sections[3].complete, true);
 
 	assert.equal(restrictAttempts.length, 2);
 	assert.deepEqual(restrictAttempts[1], ['fish_recall', 'fish_remember']);
@@ -224,11 +230,12 @@ test('DSH 0.3 adapter prevents dual-complete conflict, isolates CUA/document too
 			{ name: 'fish-core:persona', text: 'persona' }
 		]
 	}));
-	assert.deepEqual(assembled.sections.map((s) => s.name), ['harness:identity', 'fish-core:persona']);
+	assert.deepEqual(assembled.sections.map((s) => s.name), ['fish-core:persona']);
 
 	mounted.dispose();
 	assert.ok(disposedTokens.includes('restrict'));
 	assert.ok(disposedTokens.includes('guard'));
+	assert.ok(disposedTokens.includes('sec:harness:identity'));
 	assert.ok(disposedTokens.includes('sec:deployment:persona-prefix'));
 	assert.ok(disposedTokens.includes('sec:fish-core:persona'));
 });

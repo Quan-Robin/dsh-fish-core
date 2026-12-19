@@ -131,7 +131,7 @@ test('Plugin activates cleanly in DSH Next desktop profile without peer deps and
 		const statusRes = await callApi('GET', '/status');
 		assert.equal(statusRes.ok, true);
 		assert.equal(statusRes.models.strategy, 's5_hybrid');
-		assert.equal(statusRes.models.privateModel, 'deepseek-v4-pro');
+		assert.equal(statusRes.models.privateModel, 'deepseek-flash');
 		assert.equal(statusRes.qq.groupBlockCount, 1);
 		assert.equal(statusRes.qq.userBlockCount, 1);
 		assert.equal(statusRes.learning.manualShielded, 1);

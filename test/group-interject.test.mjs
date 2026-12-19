@@ -36,7 +36,11 @@ test('normalizeInterjectConfig migrates legacy config and enforces bounds', () =
 		minBurstReplies: 5,
 		maxBurstReplies: 20,
 		sessionIdleMin: 10,
-		minJoinProbability: 0.2
+		minJoinProbability: 0.2,
+		maxShareOfVoice: 0.35,
+		zeroUptakeLimit: 3,
+		emojiLikeEnabled: true,
+		reactionGrayMinProb: 0.18
 	});
 
 	const clamped = normalizeInterjectConfig({

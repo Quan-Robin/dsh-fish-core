@@ -67,7 +67,7 @@ test('ModelRouter preserves native 256K maxTokens budget, supports max & groupRe
 	});
 
 	const privRoute = router.selectRoute({ taskType: 'chat', channel: 'qq_private' });
-	assert.equal(privRoute.model, 'deepseek-v4-pro');
+	assert.equal(privRoute.model, 'deepseek-flash');
 	assert.equal(privRoute.reasoningEffort, 'max');
 
 	const grpRoute = router.selectRoute({ taskType: 'chat', channel: 'qq_group' });
@@ -392,7 +392,7 @@ test('MentorSparringEngine runs multi-turn sparring, filters slop/AI-meta, and i
 		channel: 'qq_private',
 		text: '刚下班路上堵死'
 	});
-	assert.equal(privTurn.route.model, 'deepseek-v4-pro');
+	assert.equal(privTurn.route.model, 'deepseek-flash');
 	assert.ok(privTurn.dynamicContext.includes('高拟人语感陪练参考'));
 
 	db.close();
@@ -664,7 +664,8 @@ test('Gemini refusal detection auto-falls back cleanly, prompt avoids safety tri
 		text: '好困'
 	});
 	assert.ok(turn.dynamicContext.includes('高拟人语感陪练参考'));
-	assert.ok(turn.dynamicContext.includes('神人'));
+	assert.ok(turn.dynamicContext.includes('长短随兴错落'));
+	assert.ok(turn.dynamicContext.includes('反问钩子'));
 	assert.ok(!turn.dynamicContext.includes('[本轮篇幅形状]'));
 
 	const nextFrame = buildSceneFrame({ channel: 'qq_group', text: '哈哈', recentShapes: ['single_short'] });
@@ -679,7 +680,8 @@ test('Gemini refusal detection auto-falls back cleanly, prompt avoids safety tri
 		affectDirectives: '语气平稳松弛，长短随兴，有话可说就展开聊两句，不用刻意找话题',
 		isGroup: true
 	});
-	assert.ok(compiledGroup.includes('短掺中长'));
+	assert.ok(compiledGroup.includes('接当前群友的话'));
+	assert.ok(compiledGroup.includes('长短随兴错落'));
 	assert.ok(!compiledGroup.includes('[说话手感与节奏]'));
 
 	db.close();

@@ -292,7 +292,7 @@ test('Mood percentage (moodPct) + setPersonMood + S15 three-part fish-slop detec
 			channel: 'qq_private',
 			text: '我四级又卡住了好烦'
 		});
-		assert.equal(v4pTurn.route.model, 'deepseek-v4-pro');
+		assert.equal(v4pTurn.route.model, 'deepseek-flash');
 		assert.ok(v4pTurn.dynamicContext.includes('写到后面直接眼神发直好吧'), 'v4p private turn should receive anonymized v41f group samples');
 		assert.ok(v4pTurn.dynamicContext.includes('先骂两句出出气再慢慢啃'), 'v4p private turn should receive group natural expressions');
 		assert.ok(v4pTurn.dynamicContext.includes('水灵灵'), 'v4p private turn should receive high-freq group slang');

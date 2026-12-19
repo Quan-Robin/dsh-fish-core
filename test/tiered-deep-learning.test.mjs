@@ -52,36 +52,39 @@ function createMockRes() {
 	};
 }
 
-test('分层模型路由：私聊锁定 v4p，日常总结用 v41f，日/周深度学习用 v4p', () => {
+test('分层模型路由：默认全栈 flash 1214，仍兼容显式切 v4p 与熔断回退', () => {
 	let cfg = structuredClone(DEFAULT_CONFIG);
 	const router = new ModelRouter(() => cfg);
 
-	// 1. 私聊始终用 v4p
+	// 1. 默认全栈走 deepseek-flash（高思考深度）
 	const privDsh = router.selectRoute({ taskType: 'chat', channel: 'dsh' });
 	const privQq = router.selectRoute({ taskType: 'chat', channel: 'qq_private' });
-	assert.equal(privDsh.model, 'deepseek-v4-pro');
-	assert.equal(privQq.model, 'deepseek-v4-pro');
+	assert.equal(privDsh.model, 'deepseek-flash');
+	assert.equal(privQq.model, 'deepseek-flash');
 	assert.equal(privQq.reasoningEffort, 'high');
 
-	// 2. 群聊默认用 v41f（deepseek-flash）
+	// 2. 群聊默认用 deepseek-flash
 	const grpChat = router.selectRoute({ taskType: 'chat', channel: 'qq_group' });
 	assert.equal(grpChat.model, 'deepseek-flash');
 
-	// 3. L1 日常总结 / 记忆消化 / 改写走 v41f (off)
+	// 3. L1 日常总结 / 记忆消化 / 改写走 deepseek-flash (off)
 	for (const taskType of ['digest', 'compact', 'sleep_compute', 'interject_decide', 'slop_rewrite']) {
 		const r = router.selectRoute({ taskType });
 		assert.equal(r.model, 'deepseek-flash');
 		assert.equal(r.reasoningEffort, 'off');
 	}
 
-	// 4. L2 深度学习走 v4p (high, roomyMaxTokens)
+	// 4. L2 深度学习默认也走 deepseek-flash (high, roomyMaxTokens)
+	const defaultDeepRoute = router.selectRoute({ taskType: 'deep_learn', channel: 'dsh' });
+	assert.equal(defaultDeepRoute.model, 'deepseek-flash');
+	assert.equal(defaultDeepRoute.reasoningEffort, 'high');
+	assert.equal(defaultDeepRoute.temperature, 0.35);
+	assert.equal(defaultDeepRoute.maxTokens, ROOMY_TOKENS);
+
+	// 5. 显式开启 usePro 时深度学习切 V4 Pro；熔断冷却时回退 flash
+	cfg.learning.deepLearning.usePro = true;
 	const deepRoute = router.selectRoute({ taskType: 'deep_learn', channel: 'dsh' });
 	assert.equal(deepRoute.model, 'deepseek-v4-pro');
-	assert.equal(deepRoute.reasoningEffort, 'high');
-	assert.equal(deepRoute.temperature, 0.35);
-	assert.equal(deepRoute.maxTokens, ROOMY_TOKENS);
-
-	// 5. v4p 熔断冷却时回退 flash，但不影响未关闭时的默认策略
 	router.markFailure('deepseek-v4-pro', 60_000);
 	const cooled = router.selectRoute({ taskType: 'deep_learn' });
 	assert.equal(cooled.model, 'deepseek-flash');
@@ -91,7 +94,7 @@ test('分层模型路由：私聊锁定 v4p，日常总结用 v41f，日/周深�
 	assert.equal(router2.selectRoute({ taskType: 'deep_learn' }).model, 'deepseek-flash');
 });
 
-test('createHostLlmCaller 保留 digest=off 且为 deep_learn 透传 v4p 与 high 思考深度', async () => {
+test('createHostLlmCaller 保留 digest=off 且为 deep_learn 透传 flash 与 high 思考深度（兼容显式 v4p）', async () => {
 	const db = openDatabase({ filePath: ':memory:' });
 	const cfg = structuredClone(DEFAULT_CONFIG);
 	const router = new ModelRouter(() => cfg);
@@ -123,7 +126,7 @@ test('createHostLlmCaller 保留 digest=off 且为 deep_learn 透传 v4p 与 hig
 	assert.equal(capturedReqs.length, 2);
 	assert.equal(capturedReqs[0].model, 'deepseek-flash');
 	assert.equal(capturedReqs[0].reasoningEffort, 'off');
-	assert.equal(capturedReqs[1].model, 'deepseek-v4-pro');
+	assert.equal(capturedReqs[1].model, 'deepseek-flash');
 	assert.equal(capturedReqs[1].reasoningEffort, 'high');
 	assert.equal(capturedReqs[1].maxTokens, 8000);
 	db.close();
@@ -220,7 +223,7 @@ test('DeepLearner 日/周深度复盘：过滤屏蔽鱼与脏句、提取多长�
 	// 日常深度复盘运行
 	const dailyRes = await deepLearner.runDeepLearn({ period: 'daily', force: true });
 	assert.equal(dailyRes.ok, true);
-	assert.equal(capturedRoute.model, 'deepseek-v4-pro');
+	assert.equal(capturedRoute.model, 'deepseek-flash');
 	assert.equal(capturedRoute.reasoningEffort, 'high');
 	assert.ok(!capturedPrompt.includes('我是被屏蔽账号发的话绝对不该进来'));
 	assert.ok(!capturedPrompt.includes('作为AI语言模型我建议您可以'));
@@ -275,7 +278,7 @@ test('DeepLearner 日/周深度复盘：过滤屏蔽鱼与脏句、提取多长�
 		now: () => nowTs
 	});
 	assert.equal(groupTurn.route.model, 'deepseek-flash');
-	assert.equal(privateTurn.route.model, 'deepseek-v4-pro');
+	assert.equal(privateTurn.route.model, 'deepseek-flash');
 	assert.ok(groupTurn.dynamicContext.includes('[深度复盘语感总纲(跨频道共享，不带群内隐私)]'));
 	assert.ok(privateTurn.dynamicContext.includes('[深度复盘语感总纲(跨频道共享，不带群内隐私)]'));
 	assert.ok(privateTurn.dynamicContext.includes('[深度复盘精选多长度语感参考'));
@@ -370,7 +373,8 @@ test('DeepLearner 自动调度：高峰时段推迟、谷价夜间按日/周幂�
 	const rStatus = createMockRes();
 	await routes(createMockReq('GET', '/learning/deep/status'), rStatus, '/learning/deep/status');
 	assert.equal(rStatus.statusCode, 200);
-	assert.equal(rStatus.json().modelSplit.privateChat, 'deepseek-v4-pro');
+	assert.equal(rStatus.json().modelSplit.privateChat, 'deepseek-flash');
+	assert.equal(rStatus.json().modelSplit.deepLearning, 'deepseek-flash');
 	assert.equal(rStatus.json().modelSplit.routineSummary, 'deepseek-flash');
 
 	const rCfg = createMockRes();
