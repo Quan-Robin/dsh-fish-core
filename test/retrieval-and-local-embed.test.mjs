@@ -6,6 +6,7 @@ import { addMemory } from '../lib/memory/store.js';
 import { EmbeddingClient, VectorWorker, formatInputsForModel, isLoopbackUrl } from '../lib/retrieval/embedder.js';
 import { hybridRecall } from '../lib/retrieval/recall.js';
 import { detectTemporalIntent, tokenizeForBm25 } from '../lib/retrieval/segment.js';
+import { DEFAULT_CONFIG } from '../lib/host/config.js';
 
 function fakeVectorFor(text) {
 	// 确定性 8 维向量：按关键词投射不同方向
@@ -143,4 +144,78 @@ test('Hybrid recall fails open to BM25 cleanly when local embedding server is un
 	assert.equal(res.vecStatus, 'fail_open:TIMEOUT');
 	assert.ok(res.items.some((x) => x.id === m.id));
 	db.close();
+});
+
+test('VectorWorker enforces embedding.rebuildRatePerMin for backfill only while keeping realtime unthrottled', async () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	let nowMs = 1_700_000_000_000;
+	const curCfg = {
+		enabled: true,
+		baseURL: 'http://127.0.0.1:18082/v1',
+		model: 'Qwen3-Embedding-0.6B-Q8_0.gguf',
+		preset: 'qwen3',
+		rebuildRatePerMin: 3,
+		writeTimeoutMs: 3000
+	};
+	const embedder = {
+		getConfig: () => curCfg,
+		embedDetailed: async (inputs) => ({
+			ok: true,
+			dim: 8,
+			latencyMs: 1,
+			vectors: inputs.map(fakeVectorFor)
+		})
+	};
+	const worker = new VectorWorker({ db, embedder, now: () => nowMs });
+	try {
+		for (let i = 1; i <= 7; i++) {
+			addMemory(db, { ownerId: 'user:master', kind: 'fact', content: `回填记忆条目 ${i} 显卡`, keywords: `m${i}` });
+		}
+
+		const r1 = await worker.processBatch({ limit: 8, includeBackfill: true });
+		assert.equal(r1.processed, 3);
+		assert.equal(r1.backfillCount, 3);
+		assert.equal(r1.rateLimited, true);
+
+		nowMs += 10_000;
+		const r2 = await worker.processBatch({ limit: 8, includeBackfill: true });
+		assert.equal(r2.processed, 0);
+		assert.equal(r2.skipped, 'rate_limited');
+		assert.equal(r2.rateLimitPerMin, 3);
+
+		const rt1 = addMemory(db, { ownerId: 'user:master', kind: 'fact', content: '实时新记忆 猫咪', keywords: 'rt1' });
+		const rt2 = addMemory(db, { ownerId: 'user:master', kind: 'fact', content: '实时新记忆 咖啡', keywords: 'rt2' });
+		worker.enqueueRealtime(rt1.id);
+		worker.enqueueRealtime(rt2.id);
+
+		const rRt = await worker.processBatch({ limit: 8, includeBackfill: true });
+		assert.equal(rRt.processed, 2);
+		assert.equal(rRt.backfillCount, 0);
+
+		nowMs += 61_000;
+		const r3 = await worker.processBatch({ limit: 8, includeBackfill: true });
+		assert.equal(r3.processed, 3);
+		assert.equal(r3.backfillCount, 3);
+		assert.equal(r3.rateLimited, true);
+
+		curCfg.rebuildRatePerMin = 0;
+		addMemory(db, { ownerId: 'user:master', kind: 'fact', content: '不限速回填记忆 A 火锅', keywords: 'unlimA' });
+		addMemory(db, { ownerId: 'user:master', kind: 'fact', content: '不限速回填记忆 B 乌龙茶', keywords: 'unlimB' });
+		const r4 = await worker.processBatch({ limit: 8, includeBackfill: true });
+		assert.equal(r4.processed, 3);
+		assert.equal(r4.backfillCount, 3);
+		assert.ok(!r4.rateLimited);
+	} finally {
+		worker.stop();
+		db.close();
+	}
+});
+
+test('DEFAULT_CONFIG keeps rebuildRatePerMin and omits removed unwired memory keys', () => {
+	assert.equal(DEFAULT_CONFIG.embedding.rebuildRatePerMin, 32);
+	assert.equal(Object.prototype.hasOwnProperty.call(DEFAULT_CONFIG.memory, 'compactionTriggerRatio'), false);
+	assert.equal(Object.prototype.hasOwnProperty.call(DEFAULT_CONFIG.memory, 'compactionKeepTail'), false);
+	assert.equal(Object.prototype.hasOwnProperty.call(DEFAULT_CONFIG.memory, 'retentionDays'), false);
+	assert.equal(DEFAULT_CONFIG.memory.workingMemoryMaxBytes, 1800);
+	assert.equal(DEFAULT_CONFIG.memory.recallPolicy, 'balanced');
 });

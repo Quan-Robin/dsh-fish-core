@@ -516,3 +516,62 @@ test('High-humanlike AI candidates and suspected speakers never leak into normal
 		db.close();
 	}
 });
+
+test('FishShield inspectMessage is idempotent across live + backfill and tolerates playful human repeats', () => {
+	const db = openDatabase({ filePath: ':memory:' });
+	const cfg = structuredClone(DEFAULT_CONFIG);
+	cfg.qq.masterQqUin = '10001';
+	let fakeNow = Date.parse('2026-12-20T03:00:00Z');
+	try {
+		const shield = new FishShield({ db, getConfig: () => cfg, now: () => fakeNow });
+
+		// 1. Live inspect + backfill re-inspect of same msgId / timestamp must NOT duplicate recentSamples
+		for (let i = 0; i < 3; i++) {
+			const msgTime = fakeNow + i * 20_000;
+			const liveRes = shield.inspectMessage({
+				userId: '740001',
+				nickname: '群友老赵',
+				groupId: '880001',
+				text: '所以你猜干什么用的',
+				msgId: `m-${i}`,
+				now: msgTime
+			});
+			assert.equal(liveRes.shielded, false);
+
+			const bfRes = shield.inspectMessage({
+				userId: '740001',
+				nickname: '群友老赵',
+				groupId: '880001',
+				text: '所以你猜干什么用的',
+				msgId: `m-${i}`,
+				fromBackfill: true,
+				now: msgTime
+			});
+			assert.equal(bfRes.duplicate, true);
+			assert.equal(bfRes.shielded, false);
+		}
+		const prof = shield.speakerProfiles.get('740001');
+		assert.equal(prof.recentSamples.length, 3, 'backfill must not double-push recentSamples');
+		assert.equal(shield.isShielded('740001'), null, 'playful 3x repeat must not auto-shield real human');
+
+		// 2. Persistent spam bot repeating identical 8-char text without human cues IS still shielded
+		let caught = false;
+		for (let i = 0; i < 10; i++) {
+			const r = shield.inspectMessage({
+				userId: '740002',
+				nickname: '复读机',
+				groupId: '880001',
+				text: '大狗鱼叫叫叫叫叫',
+				msgId: `s-${i}`,
+				now: fakeNow + i * 1000
+			});
+			if (r.shielded) {
+				caught = true;
+				break;
+			}
+		}
+		assert.equal(caught, true, 'persistent 8-char spam bot must still be auto-shielded');
+	} finally {
+		db.close();
+	}
+});

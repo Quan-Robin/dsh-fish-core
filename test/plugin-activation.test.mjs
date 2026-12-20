@@ -509,6 +509,7 @@ test('Live DSH Next rc.5 contract: sync undefined agent.followup + source.kind +
 
 		const seedDb2 = openDatabase({ filePath: join(dir2, 'fish-core.db') });
 		setKv(seedDb2, 'sessions.followup_source_migrated_v2', true, 1);
+		setKv(seedDb2, 'sessions.companion_preset_migrated_v4', true, 1);
 		seedDb2.prepare("INSERT INTO her_sessions (session_id, channel_id, owner_id, preset_id, created_at, last_active_at) VALUES (?, 'private:100001', 'user:master', 'standard', 1, 1)").run(poisonSid2);
 		seedDb2.close();
 
@@ -857,7 +858,12 @@ test('QQ host integration falls back when agents.create rejects reasoningEffort,
 	}
 });
 
-test('fish_speak_voice is allowed in group turns, uses active QQ channel automatically, and group session rotates after 24 turns', async () => {
+test('fish_speak_voice is allowed in group turns, uses active QQ channel automatically, and group session rotates after 24 turns', async t => {
+	// 在本地白天测试普通群友的 25 轮对话；仍让打字延迟和超时按真实经过时间推进。
+	const readClock = Date.now;
+	const offset = new Date().setHours(14, 0, 0, 0) - readClock();
+	t.mock.method(Date, 'now', () => readClock() + offset);
+
 	const dir = mkdtempSync(join(tmpdir(), 'fish-core-grp-voice-'));
 	const prevDataDir = process.env.FISH_CORE_DATA_DIR;
 	const prevNoAutospawn = process.env.FISH_CORE_NO_AUTOSPAWN;
