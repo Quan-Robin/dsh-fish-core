@@ -147,7 +147,9 @@ test('AffectEngine isolates per-person mood and evolves relation_ledger + person
 		const afterSpam = db.prepare('SELECT affinity FROM relation_ledger WHERE owner_id = ?').get(ownerB).affinity;
 		assert.equal(afterSpam, beforeSpam);
 
-		// Master stays 'close' with protected affinity floor even under negative messages
+		// Ownership (isMaster) is decoupled from forced affinity floor:
+		// repeated hostile messages lower affinity and raise tension honestly,
+		// while an established 'close' stage does not collapse abruptly into 'stranger'.
 		for (let i = 0; i < 4; i++) {
 			t += 120_000;
 			evolvePersonRelation(db, {
@@ -160,7 +162,8 @@ test('AffectEngine isolates per-person mood and evolves relation_ledger + person
 		}
 		const masterLed = db.prepare("SELECT * FROM relation_ledger WHERE owner_id = 'user:master'").get();
 		assert.equal(masterLed.stage, 'close');
-		assert.ok(masterLed.affinity >= 0.75);
+		assert.ok(masterLed.affinity < 0.85);
+		assert.ok(masterLed.tension > 0);
 
 		// Pipeline uses evolved relationStage across both private & group turns
 		const pipeline = new DialoguePipeline({

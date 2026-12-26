@@ -131,6 +131,7 @@ test('v26.2: cross-turn session memory ID dedupe skips repeats, protects correct
 		const t1 = await pipeline.prepareTurn({ sessionId: 'sA', channel: 'dsh', ownerId: 'user:master', scope: 'private', text: '橘猫汤圆今天很调皮', isUserTurn: true });
 		assert.ok(t1.l2Text.includes('养了一只叫汤圆的橘猫'));
 		assert.equal(t1.cognition.v2.dedupedMemoryCount, 0);
+		pipeline.finishTurn({ turnId: t1.turnId, replyText: '汤圆今天又拆家了？' });
 
 		const t2 = await pipeline.prepareTurn({ sessionId: 'sA', channel: 'dsh', ownerId: 'user:master', scope: 'private', text: '橘猫汤圆又把杯子打翻了', isUserTurn: true });
 		assert.ok(!t2.l2Text.includes('养了一只叫汤圆的橘猫'), 'ordinary repeated memory should be deduped on turn 2');
