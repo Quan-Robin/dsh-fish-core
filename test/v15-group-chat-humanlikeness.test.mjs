@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, resolveOrCreateQqPerson } from '../lib/memory/db.js';
+import { groupName } from '../lib/memory/group-turns.js';
 import { DEFAULT_CONFIG, deepMerge } from '../lib/host/config.js';
 import { AffectEngine } from '../lib/affect/engine.js';
 import { GroupSocial } from '../lib/dialogue/group-social.js';
@@ -138,7 +139,9 @@ test('v15 qq-gateway handles group_card safely (never overwrites master) and not
 		const uRow = db.prepare('SELECT display_name FROM person WHERE qq_uin = ?').get('20001');
 		assert.equal(mRow.display_name, masterBefore);
 		assert.notEqual(mRow.display_name, '恶意群名片');
-		assert.equal(uRow.display_name, '群里新名片');
+		assert.equal(groupName(db, '30001', 'user:qq_20001'), '群里新名片');
+		assert.equal(groupName(db, '30002', 'user:qq_20001'), '群友');
+		assert.equal(uRow.display_name, '旧名');
 		assert.deepEqual(groupNames, [{ gid: '30001', name: '深夜摸鱼群' }]);
 	} finally {
 		gw.stop();

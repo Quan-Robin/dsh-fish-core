@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, getKv, setKv, resolveOrCreateQqPerson } from '../lib/memory/db.js';
 import { recordEvent } from '../lib/memory/store.js';
+import { bindGuideSources } from '../lib/memory/notes.js';
 import { FishShield, isCleanLearningLine, parseAfengVerdictReports } from '../lib/channels/fish-shield.js';
 import { normalizeMessageEvent } from '../lib/channels/onebot.js';
 import { GroupLearner, SlangStore } from '../lib/dialogue/life-loop.js';
@@ -451,13 +452,19 @@ test('转述归属·视频热榜、群口头表达与深度复盘用本人话题
 	const { db, chat } = languageFixture(t);
 	setKv(db, SOCIAL_TRENDS_KV_KEY, [{ title: '奶茶珍珠', at: now() }], now());
 	setKv(db, `learning.expr.${scope}`, [{ situation: '奶茶珍珠', style: '吐槽杯底在养鱼' }], now());
-	setKv(db, 'learning.expr.deep', [{ situation: '奶茶珍珠', style: '快变成珍珠粥了' }], now());
+	const local = 'learning.deep.local:654321';
+	setKv(db, local, { expressions: [{ situation: '奶茶珍珠', style: '快变成珍珠粥了' }] }, now());
+	bindGuideSources(db, local, { groupIds: ['654321'] }, now());
+	setKv(db, 'learning.expr.deep', [{ situation: '奶茶珍珠', style: '只在隔壁群讲过' }], now());
 	const examples = /刚刷到的相关热梗见闻|吐槽杯底在养鱼|快变成珍珠粥了/g;
 	const counts = [];
 	for (const text of ['朋友说“奶茶珍珠好多”，我刚刚赶上车', '朋友说“要回家”，我的奶茶珍珠也好多']) {
-		counts.push((await chat(text)).dynamicContext.match(examples)?.length ?? 0);
+		const { dynamicContext } = await chat(text);
+		assert.doesNotMatch(dynamicContext, /只在隔壁群讲过/);
+		counts.push(dynamicContext.match(examples)?.length ?? 0);
 	}
 	assert.deepEqual(counts, [0, 3]);
+	assert.doesNotMatch((await chat('我的奶茶珍珠也好多', '654322')).dynamicContext, /只在隔壁群讲过|快变成珍珠粥了|吐槽杯底在养鱼/);
 });
 
 test('转述归属·他人教梗不给本人记账，自己的解释不裹入朋友原话', async t => {

@@ -127,7 +127,7 @@ test('v21 事务回执与旧路由二次幂等清理兼容，不重复报数', a
 	const db = fresh(t);
 	const { a } = capture(db);
 	const result = forgetMemory(db, a, T);
-	assert.deepEqual(result.cognitionRevoked, { revokedTags: 1, revokedCaptures: 1, deletedEdges: 0, restoredEdges: 1, revokedThoughts: 1 });
+	assert.deepEqual(result.cognitionRevoked, { revokedTags: 1, revokedCaptures: 1, deletedEdges: 0, restoredEdges: 1, revokedThoughts: 1, revokedInsights: 0 });
 	assert.deepEqual(JSON.parse(JSON.stringify(result)), { deleted: true, cognitionRevoked: result.cognitionRevoked });
 	capture(db, { ownerId: other });
 	const route = createRoutesHandler({ db, getConfig: () => ({}) });
@@ -141,8 +141,8 @@ test('v21 事务回执与旧路由二次幂等清理兼容，不重复报数', a
 	}
 	const first = await remove();
 	assert.equal(first.memoriesDeleted, 2);
-	assert.deepEqual(first.cognitionPurged, { purgedTags: 1, purgedLedger: 1, purgedDecisions: 0, purgedThoughts: 1 });
-	assert.deepEqual((await remove()).cognitionPurged, { purgedTags: 0, purgedLedger: 0, purgedDecisions: 0, purgedThoughts: 0 });
+	assert.deepEqual(first.cognitionPurged, { purgedTags: 1, purgedLedger: 1, purgedDecisions: 0, purgedThoughts: 1, purgedInsights: 0 });
+	assert.deepEqual((await remove()).cognitionPurged, { purgedTags: 0, purgedLedger: 0, purgedDecisions: 0, purgedThoughts: 0, purgedInsights: 0 });
 });
 
 test('v21 已有表写失败不能冒充缺表降级：依赖念头或决策未清理时整笔回滚', t => {

@@ -1,5 +1,21 @@
 # 更新日志（Changelog）
 
+## [0.3.2] - 2026-12-26
+
+### FBC-Loop 2.0 连续认知升级（v25）
+- **三态假设重审**（[`lib/cognition/assumption-reopen.js`](./lib/cognition/assumption-reopen.js)）：支持 `assumed → reopened → revised` 温和重审与硬反驳 `refuted` 分流，72h TTL / 最多提及 2 次自动冷却，并接入事务级级联撤销。
+- **冲突灰区按需原话回读**（[`lib/retrieval/evidence-backread.js`](./lib/retrieval/evidence-backread.js)）：仅在质疑、极性冲突或存在待核实旧印象时回读 `event_ledger`（含 `±1` 邻句与 `【对方原话】`/`【个人总结】`/`【群里听来的】` 来源标记，DB 缺失时按同隔离门控回退 `raw_logs`），严守群撤回/遗忘截断/拒记与跨分区零泄露。
+- **私聊外围闪念探测**（[`lib/cognition/peripheral-probe.js`](./lib/cognition/peripheral-probe.js)）：绕过主查询 `fpGate` 捕捉低显隐性关联，执行 `isLiveAtom` 死区拦截、6 轮冷却与 `<= 240` 字联合硬预算，并接入 `GET /cognition/telemetry` `v2` 指标。
+
+### 群聊上下文连续性、撤回全链路隔离与来源纯化（v25）
+- 新增 [`lib/memory/group-turns.js`](./lib/memory/group-turns.js) 索引群内问答事件、引用回执与群专属名片，在保持 10 条动态窗口预算的同时防止高密度旁聊挤出相关对话。
+- 群撤回与显式遗忘全链路联动：同步拦截引用回源、合并转发本地定位、日结汇编、学习缓冲/在途提炼、插话上下文，并级联撤销 FBC-Loop 2.0 突触标记、洞察与待审梦境提案；强化宿主会话绑定校验、群内 `X-Ray` 回合隔离与单源深度复盘防串群。
+
+### 检索、表达、情绪预期、可审阅梦境与只读诊断增强（v26）
+- **检索与去重**：[`lib/retrieval/recall.js`](./lib/retrieval/recall.js) 新增低区分度向量自动降权与字面锚点保护；[`lib/dialogue/pipeline.js`](./lib/dialogue/pipeline.js) 新增 `memory.sessionDedupeTurns` 同会话跨轮记忆 ID 去重（豁免纠错/边界/承诺与质疑核对轮）。
+- **语音、切分与取消语义**：[`lib/media/voice.js`](./lib/media/voice.js) 修复流式 `0xFFFFFFFF` WAV 头并补齐 QQ 整秒静音尾；[`lib/expression/splitter.js`](./lib/expression/splitter.js) 改为中文标点优先切分；[`lib/models/llm-caller.js`](./lib/models/llm-caller.js) 导出 `isAbortError` 隔离外部取消与超时重试。
+- **连续时间期待与可审阅梦境**：新增 [`lib/affect/expectation.js`](./lib/affect/expectation.js) 4 档连续时间回复期待与反心情投射约束；新增 [`lib/memory/dream-proposals.js`](./lib/memory/dream-proposals.js) 与 `/cognition/dreams*` 路由支持提案生成/采纳/拒绝/事务级撤回；新增只读诊断命令 `npm run diagnose`（[`scripts/diagnose-host.mjs`](./scripts/diagnose-host.mjs)）及 DSH `workspaceRegistry`/`workspaces` 别名兼容。
+
 ## [0.3.1] - 2026-12-20
 
 ### 群聊自动禁言防护体系与私交/PTC 隔离（v22–v24）

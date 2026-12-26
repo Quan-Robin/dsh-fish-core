@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS memory_atoms (
   keywords        TEXT NOT NULL DEFAULT '',
   speaker_role    TEXT NOT NULL DEFAULT 'user',
   persona_note    TEXT NOT NULL DEFAULT '',
+  source_origin   TEXT NOT NULL DEFAULT 'direct_user',
   importance      REAL NOT NULL DEFAULT 0.5,
   confidence      REAL NOT NULL DEFAULT 0.85,
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'superseded', 'deleted')),
@@ -589,19 +590,44 @@ CREATE TABLE IF NOT EXISTS body_events (
 CREATE INDEX IF NOT EXISTS idx_body_events_created ON body_events(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS insight_nodes (
-  id                TEXT PRIMARY KEY,
-  owner_id          TEXT NOT NULL DEFAULT 'user:master',
-  scope             TEXT NOT NULL DEFAULT 'private',
-  statement         TEXT NOT NULL,
-  evidence_ids_json TEXT NOT NULL DEFAULT '[]',
-  confidence        REAL NOT NULL DEFAULT 0.65,
-  refuted           INTEGER NOT NULL DEFAULT 0,
-  use_count         INTEGER NOT NULL DEFAULT 0,
-  last_used_at      INTEGER NOT NULL DEFAULT 0,
-  created_at        INTEGER NOT NULL,
-  updated_at        INTEGER NOT NULL
+  id                  TEXT PRIMARY KEY,
+  owner_id            TEXT NOT NULL DEFAULT 'user:master',
+  scope               TEXT NOT NULL DEFAULT 'private',
+  group_id            TEXT NOT NULL DEFAULT '',
+  state               TEXT NOT NULL DEFAULT 'assumed',
+  assumption_gap      TEXT NOT NULL DEFAULT '',
+  reopen_reason       TEXT NOT NULL DEFAULT '',
+  reopen_cue_id       TEXT NOT NULL DEFAULT '',
+  reopened_at         INTEGER NOT NULL DEFAULT 0,
+  reopen_broach_count INTEGER NOT NULL DEFAULT 0,
+  revised_from_id     TEXT NOT NULL DEFAULT '',
+  source_origin       TEXT NOT NULL DEFAULT 'distilled',
+  statement           TEXT NOT NULL,
+  evidence_ids_json   TEXT NOT NULL DEFAULT '[]',
+  confidence          REAL NOT NULL DEFAULT 0.65,
+  refuted             INTEGER NOT NULL DEFAULT 0,
+  use_count           INTEGER NOT NULL DEFAULT 0,
+  last_used_at        INTEGER NOT NULL DEFAULT 0,
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_insight_nodes_owner ON insight_nodes(owner_id, scope, refuted, confidence DESC);
+CREATE INDEX IF NOT EXISTS idx_insight_nodes_state ON insight_nodes(owner_id, scope, state, reopened_at DESC);
+
+CREATE TABLE IF NOT EXISTS dream_proposals (
+  id                   TEXT PRIMARY KEY,
+  owner_id             TEXT NOT NULL DEFAULT 'user:master',
+  scope                TEXT NOT NULL DEFAULT 'private',
+  kind                 TEXT NOT NULL,
+  summary              TEXT NOT NULL,
+  payload_json         TEXT NOT NULL DEFAULT '{}',
+  source_atom_ids_json TEXT NOT NULL DEFAULT '[]',
+  status               TEXT NOT NULL DEFAULT 'pending',
+  applied_result_json  TEXT NOT NULL DEFAULT '{}',
+  created_at           INTEGER NOT NULL,
+  updated_at           INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dream_proposals_owner ON dream_proposals(owner_id, status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS life_events (
   id              TEXT PRIMARY KEY,

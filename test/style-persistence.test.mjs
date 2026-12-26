@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase, ensureMasterPerson, resolveOrCreateQqPerson, setKv, withTransaction } from '../lib/memory/db.js';
-import { addOpenLoop, forgetPerson } from '../lib/memory/store.js';
+import { addOpenLoop, forgetPerson, recordEvent } from '../lib/memory/store.js';
+import { DeepLearner } from '../lib/dialogue/deep-learner.js';
 import { exportBackupSnapshot, importBackupSnapshot } from '../lib/memory/backup.js';
 import { DialoguePipeline, SleepTimeConsolidator } from '../lib/dialogue/pipeline.js';
 import { DEFAULT_CONFIG } from '../lib/host/config.js';
@@ -24,13 +25,13 @@ const origins = db => db.prepare('SELECT * FROM style_exemplar_origins').all();
 const snapshot = (db, ownerId = a) => exportBackupSnapshot(db, { ownerId, now: now() });
 const exported = (db, ownerId) => snapshot(db, ownerId).styleExemplars.map(r => r.reply_text).sort();
 
-function fixture(t, filePath = ':memory:') {
+function fixture(t, filePath = ':memory:', config = DEFAULT_CONFIG) {
 	const db = openDatabase({ filePath });
 	let closed = false;
 	const close = () => { if (!closed) db.close(); closed = true; };
 	t.after(close);
 	ensureMasterPerson(db, now());
-	const getConfig = () => DEFAULT_CONFIG;
+	const getConfig = () => config;
 	const pipeline = new DialoguePipeline({ db, now, getConfig,
 		affect: new AffectEngine(db, { now }), router: new ModelRouter(getConfig, { now }),
 		usage: new UsageTracker(db, { now }), embedder: { enabled: false } });
@@ -589,13 +590,24 @@ test('口吻补查·群内转述他人的话不占个人位置，本人接话再
 });
 
 test('口吻筛选·群语料、陪练、复盘和视频不重新塞入刚说过的句子，同一示范跨来源只占一处', async t => {
-	const { db, ask, note } = fixture(t);
+	const config = structuredClone(DEFAULT_CONFIG);
+	config.learning.learnInPrivate = true;
+	const { db, ask, note } = fixture(t, ':memory:', config);
 	const repeated = '好像赶上最后一班车了';
 	const common = '把我的外套捎上';
 	const keys = ['group:7', 'mentor', 'deep', 'social'];
 	const alternatives = ['南门刚散场', '对面还有灯', '雨伞带了吗', '我先去买票'];
 	for (const [i, source] of keys.entries()) {
-		setKv(db, `learning.samples.${source}`, [repeated + '！', common, alternatives[i]].map(text => ({ text, at: now() })), now());
+		const samples = [repeated + '！', common, alternatives[i]];
+		if (source === 'deep') {
+			for (const content of ['门口停了一趟车', '刚刚下过雨了', '过会要出发了']) {
+				recordEvent(db, { channelId: 'private:101', ownerId: a, content, now: now() - 3600_000 });
+			}
+			const deep = new DeepLearner({ db, now, getConfig: () => config,
+				completeFn: async () => ({ ok: true, text: JSON.stringify({ humanSamples: samples }) }) });
+			assert.ok((await deep.runDeepLearn({ force: true })).report);
+			setKv(db, 'learning.samples.deep', [{ text: '旧混合池里的紫色雨靴' }], now());
+		} else setKv(db, `learning.samples.${source}`, samples.map(text => ({ text, at: now() })), now());
 	}
 	note(key, a, repeated, { isPraised: false });
 	note(key, a, common);
@@ -604,7 +616,14 @@ test('口吻筛选·群语料、陪练、复盘和视频不重新塞入刚说过
 	assert.equal(privateCtx.split(common).length - 1, 1);
 	assert.ok(privateCtx.includes(`答:${common}`));
 	for (const text of alternatives) assert.ok(privateCtx.includes(text), text);
-	assert.ok((await ask(b)).includes(repeated));
+	assert.doesNotMatch(privateCtx, /紫色雨靴/);
+	const otherCtx = await ask(b);
+	assert.ok(otherCtx.includes(repeated));
+	assert.doesNotMatch(otherCtx, /雨伞带了吗|紫色雨靴/);
+	assert.doesNotMatch(await ask(a, group('7')), /雨伞带了吗|紫色雨靴/);
+	assert.doesNotMatch(await ask(a, { channel: 'dsh' }), /雨伞带了吗|紫色雨靴/);
+	config.learning.learnInPrivate = false;
+	assert.doesNotMatch(await ask(a), /雨伞带了吗|紫色雨靴/);
 	note('group:7', a, repeated, { isPraised: false });
 	assert.ok(!(await ask(b, group('7'))).includes(repeated));
 });
