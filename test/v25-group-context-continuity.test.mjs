@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createMemeFixture } from './v27-packaging-hygiene-and-voice-worklet.test.mjs';
 import { apply } from '../lib/index.js';
 import { SessionRegistry } from '../lib/host/adapter.js';
 import assert from 'node:assert/strict';
@@ -231,6 +232,13 @@ test('上轮被隐式接续时撤回：正在生成的答复不发，已送达�
 });
 
 test('跨群混合复盘只提升本地公开词义，无来源旧总纲、同名话题和私有释义不能回流', async t => {
+	const { dir } = await createMemeFixture(t);
+	const previous = process.env.FISH_CORE_DATA_DIR;
+	process.env.FISH_CORE_DATA_DIR = dir;
+	t.after(() => {
+		if (previous === undefined) delete process.env.FISH_CORE_DATA_DIR;
+		else process.env.FISH_CORE_DATA_DIR = previous;
+	});
 	const f = fixture(t);
 	for (const [groupId, text] of [[A, '我被猫猫硬控半小时'], [B, '薄荷河畔今天开业啦'], [A, '放学要记得带伞'], [B, '去了趟老城的南门']]) {
 		recordEvent(f.db, { ownerId, channelId: `group:${groupId}`, content: text, now: start - 4000_000 });
@@ -241,6 +249,7 @@ test('跨群混合复盘只提升本地公开词义，无来源旧总纲、同�
 			refinedExpressions: [{ situation: '等位排队', style: '风铃厅还有人吗' }] }) }) });
 	assert.ok((await deep.runDeepLearn({ force: true })).report);
 	assert.deepEqual(f.pipeline.slang.listScoped().map(x => x.term), ['硬控']);
+	assert.equal(f.pipeline.slang.listScoped()[0].meaning, '一下子被吸引住了');
 	assert.doesNotMatch(JSON.stringify(f.pipeline.slang.listScoped()), /风铃厅/);
 	setKv(f.db, `learning.expr.group:${A}`, [{ situation: '等位排队', style: '好久才到我' }]);
 	setKv(f.db, 'learning.expr.deep', [{ situation: '等位排队', style: '风铃厅见' }]);

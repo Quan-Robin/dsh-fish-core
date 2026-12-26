@@ -1,130 +1,144 @@
-# dsh-fish-core
+# dsh-fish-core · 小鱼伴侣内核
 
-![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0ea5e9) ![Version: 0.3.2](https://img.shields.io/badge/Version-0.3.2-0ea5e9) ![License: MIT](https://img.shields.io/badge/License-MIT-green) ![Node >=22.13](https://img.shields.io/badge/Node-%3E%3D22.13-339933) ![SQLite Local-First](https://img.shields.io/badge/SQLite-Local--First-003B57) ![OneBot v11](https://img.shields.io/badge/QQ-OneBot_v11-12B7F5)
+把 DSH 里的一段对话变成可以接着聊的日常。小鱼会记住你愿意留下的事，你也能在面板里查记忆、改称呼、纠正误会。**只想聊天，不用接 QQ、开麦、登录视频网站或下载模型。**
 
-> **重要声明：本插件基于 [`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)（MIT License）架构思想重构并持续演进。**
+```sh
+dsh plugin --profile web add dsh-fish-core
+```
+
+适用于已配置对话模型的 DeepSeek Harness（DSH）。需要 Node.js 22.13+，推荐 24；宿主版本范围见 [package.json](package.json)。命令安装到 `web` 配置，请在同一配置中打开 DSH。
+
+## 装完后 3 步开聊
+
+1. **确认插件已加载。** 重启使用 `web` 配置的 DSH，打开插件面板，找到「小鱼伴侣内核」。找不到时先检查安装和启动用的 profile 是否一致。
+2. **新建一段对话。** 在预设里选「小鱼陪伴 · 日常对话」。只在你自己的私聊里使用「小鱼陪伴 · 主人专属」，它可按设置开放更多宿主工具。
+3. **从一件小事开始。** 试试「以后叫我小橘吧，今天第一次把面包烤成功了」。聊过几轮后，在人物或记忆面板核对称呼和记录。后台整理需要时间，记错了可以直接纠正或在面板编辑。
+
+> [!IMPORTANT]
+> **先认准包名。** `dsh-fish-core` 是独立的长线陪伴插件，不是 `dsh.fish` / `dsh-fish` 的升级包，也不要求安装它们。不要让多个伴侣插件同时接管同一会话。
 >
-> 关于所有被整合、参考与改进的社区插件与开源项目来源、许可协议与边界声明，请完整查阅 [CREDITS.md](./CREDITS.md) 与 [CHANGELOG.md](./CHANGELOG.md)。
+> **陪伴会话有排他边界。** 为避免串人设、重复记忆和工具提示挤占对话，小鱼主动剥离 `mnemon`、`hindsight`、`dsh-memory` 等第三方记忆、技能以及 `mcp:` 等外部注入内容。这不是卸载其他插件，也不会搬运其历史库。要使用完整编程工具或这些技能，请另开普通 DSH 会话。
 
-面向 **DeepSeek Harness (`DSH 0.3.0-rc.3` / `0.2.2-rc.1+` / `DSH-GO` Android)** 的本地持久化伴侣核心插件：**Zero-Leak 静态前缀缓存**、**DualMem + PASB 防污染三层记忆**、**Kurolace INT8 ONNX 本地跨编码器精排与拒答闸门**、**FBC-Loop 2.0 连续仿生认知闭环（三态旧印象重审 / 冲突灰区原话回读 / 私聊外围闪念 / 可审阅梦境提案 / 可逆突触捕获 / 双锚点 DMN / EVC 仲裁）**、**群聊上下文连续性与撤回全链路隔离**、**DSH WebServer Peer 权限门控**、**5 层情绪与关系动力学**、**极简渐进式工作台 UI** 与 **QQ / B站·抖音养人味 / 语音通话舱**。
+![小鱼总览：状态、用量和记忆概况](assets/screenshots/overview-dark.png)
 
----
+### 选一档适合自己的节奏
 
-## 核心特性
+**三档模式随 v0.3.3 Wave 1 合入，新装默认是安静的 Core。** 如果你安装的仍是 v0.3.2，不会看到这项切换，请分别核对学习、生活与浏览器读取设置；升级后也请复查已有的显式授权。
 
-1. **行为条件卡 v3（Behavioral CCv3）+ 自我身份账本 +「人格模式」创作工坊**
-   - 开箱即内置原创、零隐私的深海鲸鱼娘「小鱼」人设与 4 套模板（[lib/persona/presets.js](./lib/persona/presets.js)），全面改写为第一人称行为条件反射 + `knowledgeBounds` 知识边界 + `cadenceProfile` 短/中/长句混排节奏 + `seedIdentity`。
-   - 新增「自我身份账本」（[lib/persona/identity.js](./lib/persona/identity.js)）：持久化立场（stances）、偏好（preferences）、怪癖（quirks）、价值观（values）与人物关系网络（`person_edges`），并配对极简工作台编辑器（`GET/POST /identity`）。
-2. **Kurolace INT8 ONNX 本地神经精排 + DualMem 与 PASB 防污染写门控**
-   - 可选接入 [`kurolace-reranker-tiny-zh-v1`](https://huggingface.co/kurolace/kurolace-reranker-tiny-zh-v1)（Apache-2.0，仅 ~24MB INT8 ONNX + 纯 JS WordPiece），提供真实跨编码器语义重排与假阳性拒答闸门（FP-Gate）；无原生运行时环境时自动 Fail-Open 降级。
-   - **DualMem + PASB 写门控**：新增 `memory_atoms.persona_note` 主观印象摘要、3B-Sent 句子级索引 + SQ8 量化向量、时序解析（`when.js`）、前瞻挂念 `open_loops` 与反谄媚/防注入写门控（`write-gate.js`）。
-3. **拟人表达链路、S1–S20 门控与 13 项健康红绿灯观测**
-   - 集成四段式打字延迟（`typing.js`）、安全词可控手误自纠（`typo.js`）、EMA 轻度词汇趋同（`entrainment.js`）、8 态情绪语用校准（`pragmatics.js`）与群聊对象识别（`addressee.js`）。
-   - `slop-gate.js` 升级至 **S1–S20** 结构指纹门控（覆盖“作为/身为 AI”空格变体、行内/圆圈编号、百科腔、工具泄漏与内疚诱导红线），并内置 **13 项失效模式红绿灯**（`F1`–`F22`）与反事实心情/场景沙盘（`POST /debug/counterfactual`）。
-4. **极简渐进式工作台 UI + 现代语料库首轮自举**
-   - 完整重构 `lib/panel.css` 与 `lib/client.js`：保留全部 16 个子工作台功能，高级参数与明细面板默认收起、支持顶部一键「展开高级 / 精简收起」，完整适配宿主深/浅色主题与移动端窄屏 `DSH-GO`。
-   - 提供开放现代都市口语自举脚本 `npm run train:bootstrap`（自动拉取与过滤 LCCC / KdConv / NaturalConv），助力零配置养出自然语感。
-5. **鲸鱼娘表情包、180+ QQ 表情标签、精准今日花费与多模态协同**
-   - 内置 10 张原创 Q 版鲸鱼娘表情包（[`assets/stickers/`](./assets/stickers/manifest.json)）、180+ QQ 系统表情标签（`onebot.js`）与 [`StickerPackStore`](./lib/media/stickers.js)，支持按语境/情绪主动触发、`fish_send_sticker` 工具与 `npm run import:stickers` 本地无损迁移旧 `dsh-fish-soul` 表情包并补标。
-   - 对齐 DSH 宿主真实 `inputTokens` + `cacheReadTokens` 分离计量与 2026 DeepSeek 官方峰谷 5 折计费；支持 Win/Linux/macOS/Android 四端 Fail-Open。
-   - 内置 QQ 多协议通道（OneBot/Milky/官方 Bot）、防污染「其他鱼」屏蔽盾、高拟人模型语感陪练工坊、刷 B 站/抖音热榜弹幕（含伴侣主动 `fish_social_surf` / `fish_read_forward` 工具）与 ComfyUI / TTS / STT 显存协同。
+| 模式 | 适合谁 | 后台做什么 |
+| --- | --- | --- |
+| **Core** | 只想开口时有人回应 | 以对话和记忆为主；新装不主动开启生活时钟、深度复盘或定时浏览。 |
+| **Living** | 想让她有自己的作息 | 可按设置加入生活节律、陪伴状态、日记和复盘；网页学习另行开启。 |
+| **Lab** | 愿意逐项试验高级功能 | 可按设置启用更多后台学习和媒体联动。切换档位不代表同意公开发言。 |
 
----
+<details>
+<summary>看看人物关系和贴纸管理</summary>
 
-## 四端支持矩阵与安装指引
+人物面板可以核对称呼、关系和记忆。私聊与群聊的对象请分开管理。
 
-| 平台 | 运行模式 | 向量检索建议 | QQ / 媒体边车 |
-| :--- | :--- | :--- | :--- |
-| **Windows** | DSH Desktop / CLI | **可选**：纯 BM25 / 本地 `llama-server.exe` (18082) / Ollama | 自有四协议 QQ 引擎、本地 ComfyUI (8188) 与语音 (9881) |
-| **Linux** | DSH Server / Desktop | **可选**：纯 BM25 / 系统 `llama-server` / Ollama / 远程 API | 自有四协议 QQ 引擎或远程 OneBot WS |
-| **macOS** | DSH Desktop / CLI | **可选**：纯 BM25 / `brew install llama.cpp` / Ollama | 支持对应 `.dylib` 或远程 OneBot WS / 远程语音 HTTP |
-| **Android (DSH-GO)** | 移动端本地或远程控制 | **推荐纯 BM25 轻量模式** 或 **远程 Embedding API** | 通过 OneBot `ws://` / HTTP URL 连接局域网电脑端边车 |
+![人物与关系面板](assets/screenshots/relations-panel.png)
 
-### 快速配置向量模式（可选）
+内置 10 张鲸鱼娘贴纸。可以调整标签、自动发送频率，或导入自己的表情包。
 
-```bash
-# 查看当前平台识别与已检测的本地向量环境
+![贴纸列表、触发和标签设置](assets/screenshots/stickers-panel.png)
+
+截图仅示意界面；词库数量和已开启的能力取决于本机设置。
+
+</details>
+
+## 风控、隐私、局域网 HTTPS 与合规免责说明
+
+| 开启前 | 需要知道的事 |
+| --- | --- |
+| QQ | 非官方协议可能违反平台条款，带来验证、限流、禁言甚至**冻结账号**的风险。优先考虑官方 Bot；仅接入你有权管理的账号与群。防重复和限速不能保证账号安全。 |
+| 群聊学习 | 允许学习后，插件可在本地记录消息、发言与用词统计、称呼、群内表达和记忆；部分风格可按设置带入私聊。后台提炼可能调用模型。先告知参与者并取得必要同意，不适合学习的群请屏蔽或关闭学习。 |
+| 模型、附件与备份 | 本地保存不代表全程离线。对话片段、图片、声音或视频静帧可能交给配置的模型、语音服务和 DSH 附件服务，可能计费。删除本地联系人不等于删除群资料、平台历史、备份或服务方副本。 |
+| B 站 / 抖音 | 自动发评、回评使用**你登录的身份**，可能触发平台风控或发出不合适的内容。建议先只看、再逐条预览；独立授权后才允许自主公开提交。停止授权不会撤回已发布的内容。 |
+| 局域网连麦 | 浏览器通常禁止 `http://192.168.x.x` 等非安全上下文使用麦克风。请用受信证书和带访问控制的 **HTTPS 反代**（如 Caddy / Tailscale Serve）访问 DSH，或在本机用 `localhost`。不要反代 Chrome 调试端口。无需开麦也能用下方文字试测框。 |
+
+本项目不是 QQ、B 站或抖音的官方客户端。请遵守当地法律、平台规则和所用模型、素材的许可，核对授权范围与费用。角色的生活与情绪属于模拟，不表示真实经历；回复、记忆和送达结果都可能有误。软件按 [MIT 许可](LICENSE) 原样提供，不承诺免风控或不间断服务。
+
+## 按需开启的功能
+
+### 梗百科与本地模型
+
+在**插件包所在目录**或源码根目录运行。数据目录优先取 `FISH_CORE_DATA_DIR`，否则使用 `$DSH_HOME/fish-core`（默认 `~/.dsh/fish-core`）。请让终端和运行 DSH 的账号使用同一数据目录。
+
+```sh
+# 只检查，不下载、不切换配置
+node scripts/install-memewiki.mjs --check
+node scripts/install-kurolace.mjs --check
 node scripts/install-embedding.mjs --check
 
-# 方案 A：零安装纯 BM25 + 四图边轻量模式（推荐移动端或无独显设备）
+# 可选：公开梗百科，约 17.7 MB；也可改用下方的镜像命令
+npm run setup:memewiki
+# node scripts/install-memewiki.mjs --download --mirror jsdelivr
+```
+
+词库不随 npm 包安装。没有词库时，公共查梗、编辑和同步不可用，但你单独教给小鱼的词仍保存在主库。查找顺序：指定路径 → `<dataDir>/data/memes.db` → 源码开发副本 → 本机桌面版 `dsh-memewiki`。本地修改过的词库与快照不同是正常的；安装脚本不会直接覆盖它。
+
+<details>
+<summary>可选：改善记忆排序或切换向量检索</summary>
+
+```sh
+# 中文精排约 24 MB，需另装兼容的 onnxruntime-node
+node scripts/install-kurolace.mjs --download --mirror hf-mirror
+
+# 以下三种向量配置任选其一，命令会写入当前插件配置
 node scripts/install-embedding.mjs --mode bm25
-
-# 方案 B：接入本地 Ollama（如已执行 ollama pull bge-m3）
 node scripts/install-embedding.mjs --mode ollama --model bge-m3
-
-# 方案 C：接入远程 OpenAI 兼容 Embedding API（适合 DSH-GO / 轻薄本）
-node scripts/install-embedding.mjs --mode remote --url https://your-endpoint/v1 --model BAAI/bge-m3 --api-key YOUR_KEY
-
-# 方案 D：配置本地 llama-server + 下载可选 GGUF（如 Qwen3-Embedding-0.6B）
 node scripts/install-embedding.mjs --mode local-llama --model qwen3 --download
 ```
 
----
+轻量检索不需要额外进程。Ollama 需先准备好模型；最后一项需要本机 `llama-server`，可将 `qwen3` 换成 `bge-m3`，各约 0.64 GB。也可通过设置接入兼容的远程向量接口，注意数据去向。Kurolace 可选 `hf` 或 `hf-mirror`；词库可选 `github`、`jsdelivr` 或兼容 GitHub Raw 路径的 HTTPS 镜像根地址。
 
-## QQ 连接引擎与可选独立补丁说明
+三个下载器使用固定提交和 SHA-256。临时文件只有通过校验才会替换目标；失败请核对来源，不要照抄报错中的实际摘要。仅在你已从可信渠道独立核实摘要时，才用 `--expected-sha256` 指定 64 位十六进制值。Kurolace 的该参数只用于 ONNX，词表另用 `--expected-vocab-sha256`。`--check` 和 `--download` 分开执行。
 
-> 本插件全盘采用自研零依赖四协议连接引擎（OneBot 11 正向 WS `OneBotForwardWsChannel` / OneBot 反向 WS / Milky / 官方 Bot），不再内嵌或托管外部 SnowLuma 进程。
->
-> - **直接连接任意 OneBot 11 服务端**：直接在插件设置页填入你自己的正向 OneBot WebSocket 地址（例如 `ws://127.0.0.1:3001`）与令牌即可使用，或切换至反向 WS / Milky / 官方 Bot。
-> - **可选独立补丁清单（[`lib/channels/snowluma-patches.js`](./lib/channels/snowluma-patches.js)）**：保留独立静态补丁定义供需要给个人自托管上游目录打补丁时通过控制台「系统」面板手动核验/应用。
+</details>
 
-### QQ 短视频怎么看
+### QQ 与语音
 
-- 私聊直接发视频；群聊在同一条视频消息中 @ 小鱼，或由发送人引用自己的视频再 @ 小鱼（后者需要桥接端支持 `get_msg`）。仅处理当前对话对象明确递给小鱼的最新一段，旁听、转发中的视频和普通网页链接不自动取画面。
-- 宿主进程的 PATH 需有支持 `fd` 输入的 `ffmpeg` 和 `ffprobe`，可用 `ffmpeg -hide_banner -protocols` 和 `ffprobe -hide_banner -protocols` 检查。支持 QQ 媒体链接、内联字节、可换取前两者的资源 ID；不读取消息指定的本地路径。限 MP4/MOV 或 WebM/Matroska、20 MiB、0.1–180 秒、约 4K 以内。
-- 本机最多抽取 3 张按时间排列的画面（与图片共享 3 张预算），不含声音。画面和普通图片一样由 DSH 附件服务保存，交给原有视觉模型，可能计入视觉用量。拒记轮不处理视频。宿主不接收附件、无解码器或素材不符合限制时只按文字回应，不声称看过视频。
-- 排查：`GET /status` 的 `qq.diagnostics.recent` 中 `kind: video` 只记录帧数或失败类别。`frames:3` 表示解码完成，不代表宿主已接收；`decoder_unavailable` 检查 FFmpeg 安装，`no_source` 检查 QQ 桥接端是否提供可用来源。
+在「QQ 通道」选择官方 Bot、OneBot 11 正向 / 反向 WebSocket 或 Milky，按所选桥接服务填写地址和授权信息。先确认连接、允许的群与接话条件，再在测试会话中验证。不要在公开问题中粘贴令牌。插件不内置或托管 SnowLuma。
+
+打开「实时语音通话舱」，先用文字试测，再连接麦克风。语音转写和朗读依赖已配置的服务。遇到浏览器权限错误，请先看上面的 HTTPS 说明；点「挂断麦克风」停止采集。
+
+<details>
+<summary>QQ 发来的视频为什么只能看见文字？</summary>
+
+- 私聊直接发视频；群聊在同一条消息中 @ 小鱼，或由发送人引用自己的视频再 @ 小鱼（桥接端需支持 `get_msg`）。旁听、转发和普通网页链接不会自动取画面。
+- 宿主 PATH 要有支持 `fd` 输入的 `ffmpeg` 与 `ffprobe`。只处理受支持的 MP4/MOV 或 WebM/Matroska，限 20 MiB、0.1–180 秒、约 4K 以内。不读取消息指定的本地路径。
+- 只取最多 3 张无声静帧，与图片共用预算。拒记轮、无解码器、视觉模型或宿主不接收附件时，不能按视频画面作答。可检查 `GET /status` 的 `qq.diagnostics.recent`：`decoder_unavailable` 检查解码器，`no_source` 检查桥接端。帧数不等于宿主已接收。
+
+</details>
 
 ### 小鱼放映室：B 站 / 抖音网页视频
 
-入口：**QQ 通道 → 视频学习 → 小鱼放映室**。使用本机 DSH 面板即可，不需要 QQ 在线。原来的热榜、弹幕和语感学习仍然只读文字；开启文字学习不代表授权发评论。
+> [!CAUTION]
+> **高危：Chrome 的 `--remote-debugging-port=9222` 可以控制浏览器。严禁给日常登录网银、邮箱或主号的浏览器直接开 9222。** 必须使用独立的 `--user-data-dir`，只监听本机回环，不转发端口，也不要在专用窗口里登录无关账号。仅需要日常聊天时不要启动它。
 
-1. 准备支持图像附件的 DSH 与视觉模型。使用自己控制的独立 Chrome 窗口和专用浏览器资料目录，沿用「模型语感陪练」的本机调试连接（默认 `127.0.0.1:9222`），不要把端口暴露到网络。插件不启动浏览器、不接管登录。请自行打开网页版 B 站视频详情或抖音视频 / 推荐页，保持播放器可见。希望互动时请先登录并展开评论区。
-2. 在「热榜、弹幕与语感学习」中确认已打开「Chrome 标签页读取」。点「选择视频页」，每个平台最多选一页，先核对视频、账号和模型。**一起看这条**只看当前视频；如果小鱼想留言，会显示 10 分钟有效的可编辑草稿，可以放弃。没有识别到明确的已登录账号时只看不发。
-3. **自主浏览默认不启动。** 打开「定时自动冲浪」并保存后，可单独选「让小鱼自己看」。要让她直接公开发言，按需打开「自主发评」「自主回评」，点击「授权自主浏览和发言」。只在已选页面和账号生效，不再逐条确认。她可以不说话、发主评或回复具体一楼；下次划走之前，如果原页还能核实自己的留言和新回帖，会优先考虑接一次话，不扫私信或通知中心。
-4. 本机时间 08:00–23:00，首次约 3–15 分钟，之后约 35–110 分钟一次；聊天、睡眠和专注时推迟。两站合计每天最多 **8 次自主视觉请求尝试、3 次公开提交尝试**（含手动提交和回执不明）。画面交给宿主前计自主用量，按下发布前计提交用量。只把计数和有限去重摘要写入插件账本。
-5. 点「停止并解绑」立即停止后续动作，重启插件也会失去授权。关闭 Chrome 读取会解除全部绑定，关闭定时冲浪会停止自主绑定；不自动恢复。换号、手动换片、验证或结果不明会暂停。回执仅表示在原页看到了本人新增的对应文字，不表示已通过平台审核；遇到未确认请到原页核对，切勿直接重发。已提交内容不会因停止而撤回。
+Windows PowerShell（标准安装位置，独立资料目录）：
 
-每次只把标题、播放器自身 1–3 张无声静帧和至多 8 条公开评论交给面板所示模型；回访时会附上小鱼先前那一条公开留言。不带私人聊天记录。DSH 的附件服务会存储图片，模型可能计费。主人可在允许记忆的私聊里问「刚刚看了什么」，`fish_social_surf` 的 `watched_video` 只返回绑定期间近两小时的观看摘要。播放器受保护、跨域不可读、验证、网页改版或无法确认楼层时，相关动作不会继续；不下载原片、不截桌面。请遵守所用平台的账号与自动化规则。
-
-## 使用边界
-
-- 主动提醒目前经 QQ 投递。面板支持主人私聊和群聊，加入队列不等于送达。旧桌面提醒可在面板取消。只用 DSH 桌面时，可在具备 Schedule 服务的宿主中使用「自动化任务」，选择要接收指令的对话，宿主需在投递时运行。两套队列互不迁移。
-- 手工纠错遇到同主题的多条记录，需要指定要替换的记忆。后台整理会另存新陈述并保留旧条目。删除联系人会同时移除明确归属该人的个人记忆、关系和提醒，不清理外部聊天日志或无个人归属的群资料。
-- 允许学习且回复已确认时，插件在本地保存近期回复形式、规则及用过的梗编号，供重开后避重。这份记录不含回复原文，最多保留 200 个会话范围，14 天后不再读取。生活记录是角色模拟，整理片单或翻收藏不代表真实观看视频。
-
-## 测试与验证
-
-```bash
-# 检查并一键拉取 Kurolace INT8 ONNX 本地精排模型 (~24MB，可选)
-node scripts/install-kurolace.mjs --download --check
-
-# 运行现代都市汉语多长度对话基座训练（可选，需先准备或拉取开源语料）
-node scripts/bootstrap-corpus-train.mjs --apply
-
-# 一键为已有数据库执行 v0.2.1 全特性无损升级（可选）
-npm run upgrade:legacy
-
-# 导入本地旧版 dsh-fish-soul 表情包并自动派生标签（可选）
-npm run import:stickers
-
-# 运行全部单元测试与集成测试（真实 ONNX 测试需要本地运行库和权重）
-node --test test/*.test.mjs
-
-# 运行离线基准回放评测（64 组夹具）
-node eval/replay.mjs
-
-# 运行行为 A/B、Prefix 稳定性、情绪迁移与 Kurolace 精排评测 (D1-D5)
-node eval/persona-ab.mjs
-
-# 可选：独立 24h 仿生生活守护 / 确定性一日回放
-node scripts/fishd.mjs --replay-day 2026-12-12 --seed 42
+```powershell
+$chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+$profileDir = Join-Path $env:LOCALAPPDATA 'DSH-Fish\Chrome-Video-Only'
+& $chrome "--user-data-dir=$profileDir" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --no-first-run
 ```
 
----
+1. 在专用窗口打开 B 站视频详情或抖音视频 / 推荐页，保持播放器可见。需要互动时自行登录专用账号并展开评论。进入 **QQ 通道 → 视频学习 → 小鱼放映室**，此功能不要求 QQ 在线。
+2. 允许「Chrome 标签页读取」，点「选择视频页」，每站最多一页。核对账号与模型后，选「一起看这条」。想留言时可先检查、修改或放弃 10 分钟有效的草稿。没有识别到登录账号时只看不发。
+3. 「定时自动冲浪」与公开发言分开授权。可仅选「让小鱼自己看」；如勾选自主发评或回评并确认「授权自主浏览和发言」，之后**不再逐条确认**。点「停止并解绑」终止后续动作，重启后需重新授权。用完关闭专用浏览器。
 
-## 致谢与许可
+<details>
+<summary>自动互动频率、模型看到了什么、如何处理回执不明</summary>
 
-- 核心基础来源：**[`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)**（MIT License）—— 本插件脱胎自其持久化伴侣与生活流架构。
-- 全部整合/参考项目清单见 [CREDITS.md](./CREDITS.md)。
-- 插件本体代码采用 [MIT License](./LICENSE) 开源。
+本机时间 08:00–23:00，首次约 3–15 分钟，之后约 35–110 分钟一次，聊天、睡眠和专注时推迟。两站合计每日最多 8 次自主视觉请求尝试、3 次公开提交尝试（含手动提交及回执不明）。每轮模型可见标题、播放器 1–3 张无声静帧和至多 8 条公开评论；回访可附上先前那条公开留言，不扫私信或通知中心。不能读取受保护的播放器时不会通过下载原片或截桌面代替。
+
+切换账号、手动换片、平台要求验证或提交结果不明时会暂停。回执说明原页出现了对应文字，并不代表平台审核通过。**先去原页核对，切勿直接重发。**
+
+</details>
+
+## 贡献与许可
+
+[贡献与本地测试](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [架构与设计取舍](docs/architecture.md) · [更新记录](CHANGELOG.md)
+
+本项目基于 [dsh-fish-soul](https://github.com/Britneycode/dsh-fish-soul) 演进，代码采用 [MIT](LICENSE)。第三方软件、模型和可选词库另有来源与使用条件，见 [第三方声明](THIRD_PARTY_NOTICES.md) 和 [致谢](CREDITS.md)。

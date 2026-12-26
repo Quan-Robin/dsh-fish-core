@@ -2,7 +2,7 @@
 
 > **重要声明：`dsh-fish-core` 基于 [`dsh-fish-soul`](https://github.com/Britneycode/dsh-fish-soul)（MIT License）重构与演进。**
 
-本插件在开发过程中整合、借鉴并改进了以下优秀社区插件与开源项目（均完整遵循各自原许可协议）：
+代码与数据的归属见 [第三方声明](THIRD_PARTY_NOTICES.md)。仅供参考的设计、独立安装的软件和模型仍按各自上游条款使用。
 
 ---
 
@@ -19,9 +19,9 @@
 | 项目名称 | 仓库 / 著者 | 许可证 | 本插件的整合与改进内容 |
 | :--- | :--- | :--- | :--- |
 | **`dsh-mnemon`** | [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon) | MIT | 借鉴并融合 Tier 1 常驻工作记忆乐观锁 (`revision`)、Tier 2 Search-Then-Read 叙事笔记、Tier 3 关系与图谱四图边 (`temporal`/`entity`/`causal`/`semantic`) 及召回噪声裁剪策略。 |
-| **`dsh-memewiki`** | [thawline/dsh-memewiki](https://github.com/thawline/dsh-memewiki) | MIT | 内置整合其 SQLite 梗百科检索能力与串子/接梗引导模板（原 MIT 许可声明完整保留于 `data/UPSTREAM-MEMEWIKI-LICENSE.txt`）。 |
+| **`dsh-memewiki`** | [thawline/dsh-memewiki](https://github.com/thawline/dsh-memewiki) | MIT | 整合其 SQLite 梗百科检索能力与接梗引导模板；词库改为按需下载，不随 npm 包分发（原 MIT 许可声明完整保留于 `data/UPSTREAM-MEMEWIKI-LICENSE.txt`）。 |
 | **`dsh-whale-widget`** | [MeteorNOX/DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget) | MIT | 参考对齐 DeepSeek API 2026 官方人民币峰谷单价（谷价 5 折含周末与法定节假日全天）及 DSH 宿主 `inputTokens` 与 `cacheReadTokens` 分离计量口径。 |
-| **`dsh-feiyu-mood`** | [Yuuyuko-uu/dsh-feiyu-mood](https://github.com/Yuuyuko-uu/dsh-feiyu-mood) | See Upstream License | 参考其三层情绪状态机思路，并收敛为仅在动态上下文注入克制的行为调节指令（不向静态前缀泄露浮点情绪数值）。 |
+| **`dsh-feiyu-mood`** | [Yuuyuko-uu/dsh-feiyu-mood](https://github.com/Yuuyuko-uu/dsh-feiyu-mood) | [Yuuyuko-uu 插件许可 1.2](https://github.com/Yuuyuko-uu/dsh-feiyu-mood/blob/main/LICENSE)（非 MIT） | 仅参考三层情绪状态机思路，零代码复用；本插件自行实现动态上下文调节。 |
 | **`@furongjun1999/dsh-memory`** | [FuRongJun-1999/dsh-memory](https://github.com/FuRongJun-1999/dsh-memory) | MIT | 参考 DSH 插件内存级 SQLite 持久层与中文关键词分段检索实践。 |
 
 ---

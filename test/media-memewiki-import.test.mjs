@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createMemeFixture } from './v27-packaging-hygiene-and-voice-worklet.test.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -29,14 +30,15 @@ import { ModelRouter, UsageTracker } from '../lib/models/router.js';
 import { DialoguePipeline } from '../lib/dialogue/pipeline.js';
 import { EmbeddingClient } from '../lib/retrieval/embedder.js';
 
-test('MemeWikiStore resolves built-in memes.db and extracts meme/teach queries', () => {
-	const store = new MemeWikiStore();
+test('MemeWikiStore resolves an offline SQLite fixture and extracts meme/teach queries', async t => {
+	const { file } = await createMemeFixture(t, { scale: true });
+	const store = new MemeWikiStore({ dbPath: file });
 	const st = store.stats();
 	assert.equal(st.available, true);
 	assert.ok(st.total > 6000);
 
 	const exact = store.lookup('kskbl');
-	assert.ok(exact);
+	assert.equal(exact.title, '康神开播了');
 	assert.ok(extractMemeQuery('小鱼 kskbl是什么梗？') === 'kskbl');
 	assert.ok(extractTeachMeme('这个梗其实是康康的梗') !== '');
 

@@ -16,7 +16,7 @@
   "files": [
     "lib",
     "scripts",
-    "data",
+    "data/UPSTREAM-MEMEWIKI-LICENSE.txt",
     "assets",
     "cordis.patch.yml",
     "dsh.plugin.json",
@@ -24,6 +24,9 @@
     "locale",
     "README.md",
     "CREDITS.md",
+    "THIRD_PARTY_NOTICES.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
     "CHANGELOG.md",
     "LICENSE",
     "docs"
@@ -98,8 +101,9 @@
     }
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --import ./test/v27-packaging-hygiene-and-voice-worklet.test.mjs --test test/*.test.mjs",
     "eval": "node eval/replay.mjs",
+    "setup:memewiki": "node scripts/install-memewiki.mjs --download",
     "setup:embedding": "node scripts/install-embedding.mjs --check",
     "setup:kurolace": "node scripts/install-kurolace.mjs --check",
     "train:bootstrap": "node scripts/bootstrap-corpus-train.mjs --apply",

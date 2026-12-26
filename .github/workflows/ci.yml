@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      # All peers are optional. The base suite deliberately runs without extra packages or weights.
+      - name: Check JavaScript syntax
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { Script } from 'node:vm';
+          const files = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs'], { encoding: 'utf8' });
+          for (const file of files.split('\0').filter(Boolean)) {
+            execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+          }
+          new Script(readFileSync('lib/client.js', 'utf8'), { filename: 'lib/client.js' });
+          NODE
+      - name: Run offline tests
+        run: npm test
+      - name: Check tarball budget and contents
+        run: |
+          set -o pipefail
+          npm pack --dry-run --json | node -e '
+            const [pkg] = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const paths = new Set(pkg.files.map(file => file.path.replaceAll("\\", "/")));
+            console.log(`${pkg.name}: ${pkg.size} bytes, ${pkg.entryCount} files`);
+            if (!Number.isSafeInteger(pkg.size) || pkg.size <= 0 || pkg.size >= 2500000) throw Error("Tarball must be < 2.5 MB");
+            if ([...paths].some(path => /(^|\/)memes\.db($|[.-])/.test(path))) throw Error("Dictionary must stay optional");
+            for (const path of ["LICENSE", "THIRD_PARTY_NOTICES.md", "data/UPSTREAM-MEMEWIKI-LICENSE.txt", "scripts/install-memewiki.mjs", "assets/icon-180.png"]) {
+              if (!paths.has(path)) throw Error(`Missing ${path}`);
+            }
+          '

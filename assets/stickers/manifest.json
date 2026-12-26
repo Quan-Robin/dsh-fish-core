@@ -5,7 +5,7 @@
   "items": [
     {
       "id": "whale-happy",
-      "file": "whale-happy.png",
+      "file": "whale-happy.webp",
       "title": "开心贴贴",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -19,7 +19,7 @@
     },
     {
       "id": "whale-shy",
-      "file": "whale-shy.png",
+      "file": "whale-shy.webp",
       "title": "害羞捂脸",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -33,7 +33,7 @@
     },
     {
       "id": "whale-pout",
-      "file": "whale-pout.png",
+      "file": "whale-pout.webp",
       "title": "气鼓鼓",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -47,7 +47,7 @@
     },
     {
       "id": "whale-sad",
-      "file": "whale-sad.png",
+      "file": "whale-sad.webp",
       "title": "委屈蹭蹭",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -61,7 +61,7 @@
     },
     {
       "id": "whale-love",
-      "file": "whale-love.png",
+      "file": "whale-love.webp",
       "title": "啾咪比心",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -75,7 +75,7 @@
     },
     {
       "id": "whale-smug",
-      "file": "whale-smug.png",
+      "file": "whale-smug.webp",
       "title": "偷笑坏笑",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -89,7 +89,7 @@
     },
     {
       "id": "whale-stare",
-      "file": "whale-stare.png",
+      "file": "whale-stare.webp",
       "title": "无语盯",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -103,7 +103,7 @@
     },
     {
       "id": "whale-shock",
-      "file": "whale-shock.png",
+      "file": "whale-shock.webp",
       "title": "惊讶懵",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -117,7 +117,7 @@
     },
     {
       "id": "whale-cheer",
-      "file": "whale-cheer.png",
+      "file": "whale-cheer.webp",
       "title": "加油点赞",
       "character": "鲸鱼娘",
       "style": "chibi",
@@ -131,7 +131,7 @@
     },
     {
       "id": "whale-slacking",
-      "file": "whale-slacking.png",
+      "file": "whale-slacking.webp",
       "title": "摸鱼躺平",
       "character": "鲸鱼娘",
       "style": "chibi",
