@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS memory_atoms (
   valid_to        INTEGER NOT NULL DEFAULT 0,
   access_count    INTEGER NOT NULL DEFAULT 0,
   last_used_at    INTEGER NOT NULL DEFAULT 0,
+  policy_json     TEXT NOT NULL DEFAULT '{}',
+  epistemic_tier  TEXT NOT NULL DEFAULT '',
+  immortal        INTEGER NOT NULL DEFAULT 0,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL
 );
@@ -274,6 +277,9 @@ CREATE TABLE IF NOT EXISTS turn_memory_receipts (
   reads_json       TEXT NOT NULL DEFAULT '[]',
   writes_json      TEXT NOT NULL DEFAULT '[]',
   superseded_json  TEXT NOT NULL DEFAULT '[]',
+  injected_json    TEXT NOT NULL DEFAULT '[]',
+  suppressed_json  TEXT NOT NULL DEFAULT '[]',
+  reply_excerpt    TEXT NOT NULL DEFAULT '',
   dropped_low_score INTEGER NOT NULL DEFAULT 0,
   created_at       INTEGER NOT NULL
 );
@@ -943,3 +949,78 @@ CREATE TABLE IF NOT EXISTS cognition_turn_decisions (
   credited_at   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_evc_dec_part ON cognition_turn_decisions(owner_id, scope, group_id, credited, created_at DESC);
+
+-- Wave 2 (v0.4.0): B-PACE 分叉式自主追求、房间物件、成长里程碑与双向发现特征
+CREATE TABLE IF NOT EXISTS pursuit_arcs (
+  id                TEXT PRIMARY KEY,
+  owner_id          TEXT NOT NULL DEFAULT 'user:master',
+  topic             TEXT NOT NULL,
+  title             TEXT NOT NULL,
+  category          TEXT NOT NULL DEFAULT 'general',
+  stage             TEXT NOT NULL DEFAULT 'spark' CHECK (stage IN ('spark','prepare','attempt','friction','completed','pivoted','shelved')),
+  progress          REAL NOT NULL DEFAULT 0,
+  reality_mode      TEXT NOT NULL DEFAULT 'room_imaginal' CHECK (reality_mode IN ('room_imaginal','verified_shared')),
+  friction_note     TEXT NOT NULL DEFAULT '',
+  outcome_summary   TEXT NOT NULL DEFAULT '',
+  crystallized_taste TEXT NOT NULL DEFAULT '',
+  room_object_id    TEXT NOT NULL DEFAULT '',
+  started_at        INTEGER NOT NULL,
+  last_step_at      INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pursuit_arcs_owner ON pursuit_arcs(owner_id, stage, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS pursuit_steps (
+  id              TEXT PRIMARY KEY,
+  arc_id          TEXT NOT NULL REFERENCES pursuit_arcs(id) ON DELETE CASCADE,
+  day_key         TEXT NOT NULL,
+  stage           TEXT NOT NULL,
+  progress_delta  REAL NOT NULL DEFAULT 0,
+  progress_after  REAL NOT NULL DEFAULT 0,
+  summary         TEXT NOT NULL,
+  fork_cause      TEXT NOT NULL DEFAULT 'autonomous',
+  user_input      TEXT NOT NULL DEFAULT '',
+  witnessed       INTEGER NOT NULL DEFAULT 1,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pursuit_steps_arc ON pursuit_steps(arc_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS room_objects (
+  id          TEXT PRIMARY KEY,
+  owner_id    TEXT NOT NULL DEFAULT 'user:master',
+  kind        TEXT NOT NULL DEFAULT 'keepsake',
+  title       TEXT NOT NULL,
+  detail      TEXT NOT NULL DEFAULT '',
+  origin_ref  TEXT NOT NULL DEFAULT '',
+  placement   TEXT NOT NULL DEFAULT 'desk',
+  pinned      INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_room_objects_owner ON room_objects(owner_id, pinned DESC, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS growth_milestones (
+  id          TEXT PRIMARY KEY,
+  owner_id    TEXT NOT NULL DEFAULT 'user:master',
+  kind        TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  detail      TEXT NOT NULL DEFAULT '',
+  ref_id      TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_growth_milestones_owner ON growth_milestones(owner_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS latent_traits (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL DEFAULT 'user:master',
+  topic           TEXT NOT NULL,
+  trait_text      TEXT NOT NULL,
+  clue_text       TEXT NOT NULL DEFAULT '',
+  visibility      TEXT NOT NULL DEFAULT 'unrevealed' CHECK (visibility IN ('unrevealed','hinted','noticed_by_user','shared_canon')),
+  core_anchor     INTEGER NOT NULL DEFAULT 0,
+  hint_count      INTEGER NOT NULL DEFAULT 0,
+  last_hinted_at  INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_latent_traits_owner_topic ON latent_traits(owner_id, topic);
