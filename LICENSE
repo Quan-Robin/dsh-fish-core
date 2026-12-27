@@ -2,8 +2,6 @@ MIT License
 
 Copyright (c) 2026 dsh-fish-core contributors
 
-Based on dsh-fish-soul (https://github.com/Britneycode/dsh-fish-soul, MIT License).
-
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
@@ -21,14 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Notice on third-party components:
-- SnowLuma source and native binaries are NOT bundled or redistributed in this
-  public repository in accordance with the SnowLuma Source-Available
-  Non-Commercial License v1.0 (§3d and §5). Users wishing to self-host SnowLuma
-  for personal non-commercial use may fetch it directly from upstream.
-- `data/memes.db` and meme wiki utilities incorporate MIT-licensed work from
-  `dsh-memewiki` (see `data/UPSTREAM-MEMEWIKI-LICENSE.txt`).
-- See `CREDITS.md` for full attribution of integrated and inspired plugins.

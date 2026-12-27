@@ -35,11 +35,17 @@ test('FACE_NAMES covers 180+ QQ system faces and preserves inbound sticker summa
 	assert.ok(parsed.text.includes('【表情：贴贴】'));
 });
 
-test('bundled 10 whale-girl stickers & icon-180.png are valid PNGs and StickerPackStore matches & rotates cleanly', () => {
+test('bundled 10 whale-girl stickers are WebP, icon-180.png stays PNG and StickerPackStore matches & rotates cleanly', () => {
 	const bundledDir = path.join(REPO_ROOT, 'assets', 'stickers');
 	const tmpUserDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-stickers-'));
 	try {
+		const icon = fs.readFileSync(path.join(REPO_ROOT, 'assets', 'icon-180.png'));
+		assert.equal(icon.subarray(0, 4).toString('hex'), '89504e47');
+		fs.writeFileSync(path.join(tmpUserDir, 'manifest.json'), JSON.stringify({
+			overrides: { 'whale-happy': { file: 'whale-happy.png', title: '我的开心' } }
+		}));
 		const store = new StickerPackStore({ bundledDir, userDir: tmpUserDir });
+		assert.equal(store.getById('whale-happy').title, '我的开心');
 		const items = store.list();
 		assert.equal(items.length, 10);
 		for (const item of items) {
@@ -47,7 +53,9 @@ test('bundled 10 whale-girl stickers & icon-180.png are valid PNGs and StickerPa
 			assert.ok(item.tags.length >= 6, `${item.id} should have rich tags`);
 			const img = store.readImage(item.id);
 			assert.equal(img.ok, true);
-			assert.equal(img.bytes.subarray(0, 4).toString('hex'), '89504e47');
+			assert.equal(img.mimeType, 'image/webp');
+			assert.equal(img.bytes.toString('ascii', 0, 4), 'RIFF');
+			assert.equal(img.bytes.toString('ascii', 8, 12), 'WEBP');
 		}
 
 		// Multi-format directive extraction
@@ -87,6 +95,8 @@ test('bundled 10 whale-girl stickers & icon-180.png are valid PNGs and StickerPa
 		const updated = store.updateTags('whale-happy', { tags: ['开心', '贴贴', '定制标签'] });
 		assert.ok(updated.tags.includes('定制标签'));
 		assert.equal(store.getStats().untaggedCount, 0);
+		fs.writeFileSync(path.join(tmpUserDir, 'whale-happy.png'), icon);
+		assert.deepEqual(store.readImage('whale-happy').bytes, icon);
 	} finally {
 		fs.rmSync(tmpUserDir, { recursive: true, force: true });
 	}
@@ -97,17 +107,15 @@ test('StickerPackStore directory import + deriveTagsFromFilename handles both na
 	const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-src-stickers-'));
 	const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-dst-stickers-'));
 	try {
-		const validPng = fs.readFileSync(path.join(bundledDir, 'whale-happy.png'));
+		const validPng = fs.readFileSync(path.join(REPO_ROOT, 'assets', 'icon-180.png'));
 		fs.writeFileSync(path.join(srcDir, '乖鲸.png'), validPng);
-		// Flip 1 byte near end or append benign chunk? Keep different hash for 2nd image using whale-sad
-		const validPng2 = fs.readFileSync(path.join(bundledDir, 'whale-sad.png'));
-		fs.writeFileSync(path.join(srcDir, 'whale-001.png'), validPng2);
+		fs.copyFileSync(path.join(bundledDir, 'whale-sad.webp'), path.join(srcDir, 'whale-001.webp'));
 
 		const derivedNamed = deriveTagsFromFilename('乖鲸.png');
 		assert.equal(derivedNamed.needsTagging, false);
 		assert.ok(derivedNamed.tags.includes('乖巧'));
 
-		const derivedMachine = deriveTagsFromFilename('whale-001.png');
+		const derivedMachine = deriveTagsFromFilename('whale-001.webp');
 		assert.equal(derivedMachine.needsTagging, true);
 
 		const store = new StickerPackStore({ bundledDir, userDir });
@@ -164,9 +172,10 @@ test('sticker HTTP routes and DSH manifests + client ES5 syntax are valid', asyn
 
 		const rImg = await fetch(`http://127.0.0.1:${port}/stickers/image/whale-shy`);
 		assert.equal(rImg.status, 200);
-		assert.equal(rImg.headers.get('content-type'), 'image/png');
+		assert.equal(rImg.headers.get('content-type'), 'image/webp');
 		const buf = Buffer.from(await rImg.arrayBuffer());
-		assert.equal(buf.subarray(0, 4).toString('hex'), '89504e47');
+		assert.equal(buf.toString('ascii', 0, 4), 'RIFF');
+		assert.equal(buf.toString('ascii', 8, 12), 'WEBP');
 
 		const rTag = await fetch(`http://127.0.0.1:${port}/stickers/tags`, {
 			method: 'POST',
