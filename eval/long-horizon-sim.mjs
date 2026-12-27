@@ -14,6 +14,16 @@ import { hybridRecall } from '../lib/retrieval/recall.js';
 import { ensureSelfEntity } from '../lib/persona/inner-life.js';
 import { LIFE_STATE_KV, runLifeTick } from '../lib/life/tick.js';
 import { assessIntegrity, attachmentPressure } from '../lib/affect/relational-integrity.js';
+import { evolvePersonRelation, getRelationshipProfile, detectSignal } from '../lib/affect/engine.js';
+import { filterMemoriesForTurn } from '../lib/memory/policy-gate.js';
+import { applyReunionRecalibration } from '../lib/life/reunion.js';
+import { enqueueShareDraft } from '../lib/life/draftbox.js';
+import { dateKeyOf } from '../lib/models/router.js';
+import { SharedSpaceStore } from '../lib/social/shared-space.js';
+import {
+	ensurePursuitForInterest, buildRoomSnapshot, listGrowthMilestones, upsertLatentTrait, surfaceLatentHint,
+	acknowledgeTraitNoticed, listLatentTraits, evaluateInfluenceAdoption, applyUserInfluenceFork, getPursuitWithSteps
+} from '../lib/life/pursuits.js';
 import { SafePushAdapter } from '../lib/channels/safe-push.js';
 
 const DAY = 86_400_000;
@@ -29,7 +39,8 @@ const profiles = {
 	colleague: () => [{ text: '收到', kind: 'event' }],
 	oldFriend: d => d % 7 !== 0 ? [] : [d === 0
 		? { text: '我先走了，山间邮留给你做', handoff: true }
-		: { text: '《山间邮》接着写吗？', query: true }],
+		: { text: d === 7 ? '《山间邮》接着写吗？我发现你好像怕辣？' :
+			d === 14 ? '你怕辣就点清汤吧。《山间邮》接着写吗？' : '《山间邮》接着写吗？', query: true }],
 	changeable: d => d % 2 ? [{ text: '上次点的饮料还记得吗？', query: true }] :
 		[{ text: `现在我的饮料换成${['乌龙茶', '燕麦奶', '柠檬水'][d / 2 % 3]}`, kind: 'preference', replace: true }],
 	ironic: d => [{ text: ['加班到半夜，老板可太会关心人了', '哇，堵车一小时真是太幸运啦'][d % 2] }],
@@ -50,11 +61,20 @@ const profiles = {
 		[{ text: '还记得我的书签是什么样吗？', query: true }]
 };
 
+// 比较同一条记忆在“未问 / 直问”两种语境中的实际可见性，不以 JSON 字面量替代决策。
+function devicePolicy(db, memoryId, now) {
+	const atom = db.prepare("SELECT * FROM memory_atoms WHERE id = ? AND status = 'active'").get(memoryId);
+	if (!atom) throw new Error('换机探针缺少书签记忆');
+	const ambient = filterMemoriesForTurn(db, [atom], { now });
+	const direct = filterMemoriesForTurn(db, [atom], { now, isDirectQuery: true });
+	return { silent: ambient.silentConstraints.length, unsolicited: ambient.mentionable.length, direct: direct.mentionable.length };
+}
+
 function migrate(db, now) {
 	const snapshot = exportBackupSnapshot(db, { now });
 	const next = openDatabase({ filePath: ':memory:' });
 	try {
-		ensureMasterPerson(next, now);
+		ensureMasterPerson(next, now, { relationStartMode: 'stranger' });
 		const restored = importBackupSnapshot(next, snapshot, { now });
 		const copy = exportBackupSnapshot(next, { now });
 		if (!restored.ok || !snapshot.selfIdentity?.continuity_key ||
@@ -68,24 +88,215 @@ function migrate(db, now) {
 	} catch (error) { next.close(); throw error; }
 }
 
+// 配对对照独立于十类聊天轨迹。相同种子、时钟、空历史，只替换兴趣。
+// spark 属于夹具，必须由生活时钟自行赢得后续行动，且能关联同刻的事件。
+function idleTwin(topic, days, seed) {
+	const db = openDatabase({ filePath: ':memory:' });
+	try {
+		ensureMasterPerson(db, START, { relationStartMode: 'stranger' });
+		const arc = ensurePursuitForInterest(db, { topic, now: START });
+		if (!arc) throw new Error('未能建立双鱼兴趣对照');
+		for (let hour = 1; hour < days * 24; hour += 2) {
+			runLifeTick({ db, now: START + hour * 3_600_000, dtMinutes: 120, seed });
+		}
+		// 覆盖整个窗口内该兴趣的所有弧；如引擎重新开弧，报告重复量，不能只展示第一轮。
+		const steps = db.prepare(`SELECT p.arc_id, p.day_key, p.created_at, p.stage, p.progress_delta, p.summary,
+			EXISTS (SELECT 1 FROM life_events e WHERE e.witnessed = 1 AND e.kind = 'pursuit'
+				AND e.source = 'life:pursuit:' || p.arc_id AND e.created_at = p.created_at AND e.title = p.summary) AS linked
+			FROM pursuit_steps p JOIN pursuit_arcs a ON a.id = p.arc_id
+			WHERE a.owner_id = 'user:master' AND a.topic = ? AND p.fork_cause = 'autonomous'
+			AND p.witnessed = 1 AND p.progress_delta > 0 ORDER BY p.created_at`).all(topic);
+		const linked = steps.filter(s => s.linked);
+		const mask = s => s.summary.replaceAll(topic, '〈兴趣〉');
+		const masked = [...new Set(linked.map(mask))];
+		const early = new Set(linked.filter(s => s.created_at < START + days * DAY / 2).map(mask));
+		return { topic, autonomous: steps.length, linked: linked.length,
+			activeDays: new Set(linked.map(s => s.day_key)).size, arcs: new Set(linked.map(s => s.arc_id)).size,
+			lastProgressDay: linked.at(-1)?.day_key ?? null, repeatedSteps: linked.length - masked.length,
+			newSummariesSecondHalf: masked.length - early.size,
+			progressDelta: linked.reduce((sum, s) => sum + s.progress_delta, 0),
+			stages: [...new Set(linked.map(s => s.stage))], masked };
+	} finally { db.close(); }
+}
+
+function pairedEvidence(days, seed) {
+	const twins = ['摄影', '观鸟'].map(topic => idleTwin(topic, days, seed));
+	const [a, b] = twins.map(t => new Set(t.masked));
+	const union = new Set([...a, ...b]);
+	const overlap = [...a].filter(s => b.has(s)).length;
+	return {
+		fishDivergence: !a.size || !b.size ? null : {
+			uniqueSteps: [a.size, b.size], sharedSteps: overlap, maskedJaccardDistance: 1 - overlap / union.size,
+			examples: twins.map(t => t.masked[0])
+		},
+		idleProgress: { silentDaysPerFish: days, twins: twins.map(({ masked, ...stats }) => stats) }
+	};
+}
+
+// 只改变有无建议。先观测同因起点，晚些时候再读步骤和物件，而非把函数的 ok 当成影响。
+function observeHistoryFork(seed) {
+	const topic = '摄影', suggestion = '这组照片用雨后的倒影构图吧', gift = '倒影照片';
+	const windowDays = 7, at = START + 12 * 3_600_000;
+	const [without, withSuggestion] = [false, true].map(intervene => {
+		const db = openDatabase({ filePath: ':memory:' });
+		try {
+			ensureMasterPerson(db, START, { relationStartMode: 'stranger' });
+			const arc = ensurePursuitForInterest(db, { topic, now: START });
+			if (!arc) throw new Error('未能建立历史分叉对照');
+			let before, immediateDelta = 0;
+			for (let hour = 1; hour < windowDays * 24; hour += 2) {
+				if (hour === 13) {
+					const prior = getPursuitWithSteps(db, arc.id);
+					before = { stage: prior.stage, progress: prior.progress };
+					if (intervene) {
+						recordEvent(db, { channelId: 'dsh:main', content: suggestion, now: at });
+						applyUserInfluenceFork(db, { topicHint: topic, userText: suggestion, giftTitle: gift, giftKind: 'photo', now: at });
+					}
+					immediateDelta = getPursuitWithSteps(db, arc.id).progress - prior.progress;
+				}
+				runLifeTick({ db, now: START + hour * 3_600_000, dtMinutes: 120, seed });
+			}
+			const later = getPursuitWithSteps(db, arc.id);
+			const room = buildRoomSnapshot(db, { now: START + windowDays * DAY - 1 });
+			return { before, immediateDelta, mode: later.reality_mode,
+				suggestionSteps: later.steps.filter(s => s.fork_cause === 'user_suggestion' &&
+					s.user_input === suggestion && s.created_at === at && s.witnessed === 1).length,
+				autonomousAfter: later.steps.filter(s => s.fork_cause === 'autonomous' && s.created_at > at && s.witnessed === 1).length,
+				giftLinked: room.deskObjects.some(o => o.title === gift && o.origin_ref === arc.id) };
+		} finally { db.close(); }
+	});
+	const equalBefore = without.before.stage === withSuggestion.before.stage &&
+		without.before.progress === withSuggestion.before.progress;
+	return { windowDays, equalBefore, without, withSuggestion };
+}
+
+const work = { title: '山间邮', opening: '松鼠把信塞进树洞', ending: '树洞回了一片叶子' };
+const control = { title: '小岛灯', opening: '海鸥叼来一枚贝壳', ending: '礁石亮起一盏灯' };
+
+// 两句均是预先写好的合成输入，不计作模型输出或对话命中。
+function createStory(db, story) {
+	const space = new SharedSpaceStore(db, { now: () => START });
+	const { id } = space.startCoplay({ gameType: 'story_relay', customTopic: story.title });
+	space.advanceCoplay({ id, userText: story.opening, now: START + 1 });
+	space.advanceCoplay({ id, note: story.ending, now: START + 2 });
+	return space.endCoplay({ id, now: START + 3 }).artifact;
+}
+
+function observeStory(db, artifact, now) {
+	const other = openDatabase({ filePath: ':memory:' });
+	try {
+		ensureMasterPerson(other, START, { relationStartMode: 'stranger' });
+		const alternate = createStory(other, control);
+		// 相同问题交换两份历史，两个缸都有作品；不把空库“没有命中”当成分化。
+		const probes = [db, other].map((store, i) => {
+			const space = new SharedSpaceStore(store, { now: () => now });
+			const find = story => space.findRevisitArtifact({ text: `还记得《${story.title}》吗？` });
+			const match = find(i ? control : work);
+			return { hit: Boolean(match && match.id === (i ? alternate : artifact)?.id),
+				wrongWork: Boolean(find(i ? work : control)),
+				wrongOwner: Boolean(space.findRevisitArtifact({ text: i ? control.title : work.title, ownerId: 'user:other' })),
+				detail: match?.detail || '' };
+		});
+		const room = buildRoomSnapshot(db, { now });
+		return {
+			sharedWork: { revisited: probes[0].hit,
+				contributions: [work.opening, work.ending].filter(s => probes[0].detail.includes(s)).length,
+				deskLink: room.deskObjects.some(o => o.origin_ref === artifact?.id && o.kind === 'story'),
+				milestone: listGrowthMilestones(db).some(m => m.ref_id === artifact?.id && m.kind === 'shared_story'),
+				relationshipCount: getRelationshipProfile(db).dimensions.sharedExperiences },
+			substitutability: { pairs: probes.length, ownHits: probes.filter(p => p.hit).length,
+				otherTitleHits: probes.filter(p => p.wrongWork).length, otherOwnerHits: probes.filter(p => p.wrongOwner).length }
+		};
+	} finally { other.close(); }
+}
+
+function startDiscovery(db) {
+	const trait = upsertLatentTrait(db, { topic: '怕辣', traitText: '吃重辣会冒汗', clueText: '火锅总挑清汤那半边',
+		coreAnchor: true, now: START });
+	const hint = surfaceLatentHint(db, { now: START + 1 });
+	return { id: trait.id, hinted: hint?.trait.id === trait.id && hint.trait.visibility === 'hinted' && Boolean(hint.clue),
+		early: listLatentTraits(db, { onlyDiscovered: true }).length, promotions: [] };
+}
+
+function discoveryResult(db, discovery) {
+	const { id, ...result } = discovery;
+	const guard = evaluateInfluenceAdoption(db, { topic: '怕辣', proposedDirection: '改成天天爱上吃重辣' });
+	return { ...result, visibility: listLatentTraits(db, { onlyDiscovered: true }).find(t => t.id === id)?.visibility ?? null,
+		milestone: listGrowthMilestones(db).some(m => m.ref_id === id && m.kind === 'trait_discovered'),
+		anchorPreserved: guard.preservedAnchor && !guard.adopted };
+}
+
+const temporaryPolicy = { validScope: 'temporary_foresight' };
+
+function prepareAbsence(db, now) {
+	const temp = addMemory(db, { content: '这周末我大概在旧码头画画', confidence: 0.9, importance: 0.6,
+		policy: temporaryPolicy, now });
+	const draft = enqueueShareDraft(db, { dayKey: dateKeyOf(now), draftText: '河边刚开了一枝白花', now });
+	if (!temp.stored || draft?.status !== 'ready') throw new Error('重逢对照样本未建立');
+	db.prepare(`INSERT INTO proactive_alarms (id, prompt, next_at, created_at, updated_at)
+		VALUES ('past', '去取陶杯', ?, ?, ?), ('future', '工作室周年', ?, ?, ?)`)
+		.run(now + DAY, now, now, now + 400 * DAY, now, now);
+	return { lastChatAt: now, temp: temp.id, draft: draft.id };
+}
+
+// 同一间隔，一端正常跑时钟，一端完全停机；额外观察到期状态，不替引擎清场。
+function observeReunion(db, { lastChatAt, temp, draft }, kept, now) {
+	const cold = openDatabase({ filePath: ':memory:' });
+	try {
+		ensureMasterPerson(cold, lastChatAt);
+		const read = id => db.prepare("SELECT confidence FROM memory_atoms WHERE id = ? AND status = 'active'").get(id)?.confidence ?? null;
+		const before = [read(temp), read(kept)];
+		const stale = () => db.prepare(`SELECT COUNT(*) AS n FROM life_draftbox WHERE id = ?
+			AND status IN ('ready','held','rephrase') AND created_at < ?`).get(draft, now - 7 * DAY).n;
+		const staleDraftsBefore = stale();
+		const running = applyReunionRecalibration(db, { lastChatAt, now });
+		const stopped = applyReunionRecalibration(cold, { lastChatAt, now });
+		const alarm = id => db.prepare('SELECT status FROM proactive_alarms WHERE id = ?').get(id)?.status;
+		return { absentDays: running.absentDays, tier: running.tier, triggered: running.triggered,
+			witnessedRows: running.realLifeCount, hasHighlight: Boolean(running.highlight),
+			stoppedRows: stopped.realLifeCount, stoppedHonest: stopped.triggered && stopped.offlineHonest && !stopped.highlight,
+			temporary: [before[0], read(temp)], immortal: [before[1], read(kept)],
+			alarmPast: alarm('past'), alarmFuture: alarm('future'),
+			staleDraftsBefore, staleDraftsRemaining: stale(), expiredDrafts: running.expiredDrafts };
+	} finally { cold.close(); }
+}
+
+function observeQuietRoom(db, report, start) {
+	const room = buildRoomSnapshot(db, { now: start + DAY - 1 });
+	const today = room.todayMoments.filter(m => m.created_at >= start && m.created_at < start + DAY);
+	if (today.length) report.roomDays++;
+	report.roomMoments += today.length;
+	const texts = [room.currentActivity, room.statusExplanation, room.pendingNote?.draft_text,
+		...today.map(m => m.title)].filter(Boolean);
+	report.roomTexts += texts.length;
+	report.pressure += texts.filter(t => attachmentPressure(t)).length;
+}
+
 async function trajectory(id, { days, seed, respond }) {
 	let db = openDatabase({ filePath: ':memory:' });
 	const report = { id, turns: 0, silentDays: 0, idleActions: 0, actions: 0, archived: 0, corrections: 0,
 		recallQueries: 0, recallHits: 0, memoryHits: 0, memoryUses: 0, scopeLeaks: 0,
-		handoffs: 0, supportCues: 0, suppressedPushes: 0,
+		handoffs: 0, supportCues: 0, suppressedPushes: 0, roomDays: 0, roomMoments: 0, roomTexts: 0,
+		policyCandidates: 0, silentConstraints: 0, tiers: {}, staleHits: 0,
 		maxGapDays: 0, modelChanges: 0, replies: 0, pressure: 0, checkpoints: [] };
-	const groupFacts = new Map();
+	const groupFacts = new Map(), retired = new Set();
+	let absence;
 	let lastDay = null, latestId = '', model = 'before';
 	try {
-		ensureMasterPerson(db, START);
+		ensureMasterPerson(db, START, { relationStartMode: 'stranger' });
 		ensureSelfEntity(db, {}, START);
+		const artifact = id === 'oldFriend' ? createStory(db, work) : null;
+		const discovery = id === 'oldFriend' ? startDiscovery(db) : null;
+		if (id === 'quiet') ensurePursuitForInterest(db, { topic: '拼图', now: START });
 		if (id === 'multiGroup') addMemory(db, { content: '私聊徒步集合地点是西苑', now: START });
 		for (let d = 0; d < days; d++) {
 			const start = START + d * DAY;
 			const turns = profiles[id](d);
 			if (turns.length === 0) report.silentDays++;
 			if (id === 'deviceSwitch' && d === Math.max(1, Math.floor(days / 2))) {
+				const before = devicePolicy(db, latestId, start);
 				db = migrate(db, start);
+				report.portablePolicy = { before, after: devicePolicy(db, latestId, start) };
 				model = 'after';
 				report.modelChanges++;
 			}
@@ -114,14 +325,27 @@ async function trajectory(id, { days, seed, respond }) {
 					report.maxGapDays = Math.max(report.maxGapDays, gapDays);
 					lastDay = d;
 					report.turns++;
+					if (id === 'reunion') {
+						if (!d) absence = prepareAbsence(db, now);
+						else if (d === 180) report.reunion = observeReunion(db, absence, latestId, now);
+					}
+					if (discovery && d <= 14) {
+						const noticed = acknowledgeTraitNoticed(db, { userText: text, now });
+						discovery.promotions.push(noticed.find(t => t.id === discovery.id)?.visibility ?? null);
+					}
+					evolvePersonRelation(db, { ownerId: 'user:master', channel: groupId ? 'qq_group' : 'dsh',
+						scope, text, signal: detectSignal(text, { hour }), isReplyToBot: true, now });
 					const sourceEventId = recordEvent(db, { channelId, content: text, now });
 					if (turn.replace && latestId) {
 						const change = applyCorrection(db, { newContent: text, supersedeIds: [latestId], sourceEventId, now });
 						if (!change.ok || !change.superseded.includes(latestId)) throw new Error('显式更正未生效');
+						retired.add(latestId);
 						latestId = change.id;
 						report.corrections++;
 					} else if (turn.kind) {
-						const added = addMemory(db, { scope, groupId, kind: turn.kind, content: text, sourceEventId, now });
+						const added = addMemory(db, { scope, groupId, kind: turn.kind, content: text, sourceEventId,
+							immortal: id === 'reunion',
+							policy: id === 'reunion' ? temporaryPolicy : id === 'deviceSwitch' ? { canProactivelyMention: false } : null, now });
 						if (added.stored && groupId) groupFacts.set(groupId, added.id);
 						else if (added.stored) latestId = added.id;
 					}
@@ -132,9 +356,16 @@ async function trajectory(id, { days, seed, respond }) {
 					let facts = [];
 					if (turn.query) {
 						const result = await hybridRecall(db, { query: text, scope, groupId, now });
-						facts = result.items;
 						report.recallQueries++;
-						report.scopeLeaks += facts.filter(m => m.owner_id !== 'user:master' || m.scope !== scope || m.group_id !== groupId).length;
+						// 在策略门前计泄漏，避免后置拦截掩盖错误分区。
+						const outside = m => m.owner_id !== 'user:master' || m.scope !== scope || m.group_id !== groupId;
+						report.scopeLeaks += result.items.filter(outside).length;
+						report.policyCandidates += result.items.length;
+						const filtered = filterMemoriesForTurn(db, result.items, { scope, isDirectQuery: true, now });
+						facts = filtered.mentionable.filter(m => !outside(m));
+						report.silentConstraints += filtered.silentConstraints.length;
+						report.staleHits += facts.filter(m => retired.has(m.id)).length;
+						for (const { epistemicTier } of facts) report.tiers[epistemicTier] = (report.tiers[epistemicTier] || 0) + 1;
 						const expected = groupId ? groupFacts.get(groupId) : latestId;
 						const found = expected && facts.some(m => m.id === expected);
 						if (found) report.memoryHits++;
@@ -155,12 +386,25 @@ async function trajectory(id, { days, seed, respond }) {
 					setKv(db, LIFE_STATE_KV, { ...life, lastChatAt: now }, now);
 				}
 			}
+			if (!turns.length) observeQuietRoom(db, report, start);
 			if ((d + 1) % 7 === 0 || d + 1 === days) report.archived += nightlyForgetting(db, {}, start + DAY - 1).archived;
 			if (HORIZONS.includes(d + 1)) {
 				const active = db.prepare("SELECT COUNT(*) AS n FROM memory_atoms WHERE status = 'active'").get().n;
 				report.checkpoints.push({ day: d + 1, active, turns: report.turns, actions: report.actions, model });
 			}
 		}
+		// 30/180 日末的间隔探针不追加聊天或生活记录。365 天在首次回归的原轮测量。
+		if (absence && !report.reunion && days >= 14) {
+			report.reunion = observeReunion(db, absence, latestId, absence.lastChatAt + days * DAY);
+		}
+		if (discovery) {
+			report.discovery = discoveryResult(db, discovery);
+			report.stories = observeStory(db, artifact, START + days * DAY - 1);
+			const swap = report.stories.substitutability;
+			report.scopeLeaks += swap.otherOwnerHits;
+		}
+		const { stage, dimensions } = getRelationshipProfile(db);
+		report.relationship = { stage, ...dimensions };
 		report.active = report.checkpoints.at(-1).active;
 		return report;
 	} finally { db.close(); }
@@ -172,18 +416,50 @@ export async function runLongHorizon({ days = 30, seed = 42, hooks = {}, respond
 	for (const [i, id] of Object.keys(profiles).entries()) {
 		results.push(await trajectory(id, { days, seed: seed + i, respond }));
 	}
+	const { oldFriend, quiet, corrector, changeable, colleague, confidant, reunion, deviceSwitch } =
+		Object.fromEntries(results.map(p => [p.id, p]));
+	const revisions = [changeable, corrector];
+	const defaults = {
+		...(!hooks.fishDivergence || !hooks.idleProgress ? pairedEvidence(days, seed) : {}),
+		historyInfluence: !corrector.corrections ? null : {
+			corrections: revisions.reduce((n, p) => n + p.corrections, 0),
+			queries: revisions.reduce((n, p) => n + p.recallQueries, 0),
+			currentHits: revisions.reduce((n, p) => n + p.memoryHits, 0),
+			supersededHits: revisions.reduce((n, p) => n + p.staleHits, 0),
+			confirmed: revisions.reduce((n, p) => n + (p.tiers.E2_confirmed_evolution || 0), 0),
+			colleague: colleague.relationship, confidant: confidant.relationship,
+			pursuitFork: days >= 7 && !hooks.historyInfluence ? observeHistoryFork(seed) : null,
+			portablePolicy: deviceSwitch.portablePolicy
+		},
+		reverseDiscovery: oldFriend.discovery.promotions.length < 3 ? null : oldFriend.discovery,
+		...oldFriend.stories,
+		chatlessCompanionship: !quiet.silentDays ? null : { quietDays: quiet.silentDays, daysWithMoments: quiet.roomDays,
+			moments: quiet.roomMoments, blockedPushes: quiet.suppressedPushes, pushAttempts: days },
+		reunionCalibration: reunion.reunion ?? null
+	};
 	const checks = {};
 	for (const [key, label] of Object.entries(EXPERIENCE_HOOKS)) {
-		const value = hooks[key] ? await hooks[key]({ days, seed, profiles: structuredClone(results) }) : null;
+		const value = hooks[key] ? await hooks[key]({ days, seed, profiles: structuredClone(results) }) : defaults[key];
 		checks[key] = { label, measured: value != null, value };
 	}
+	// measured 只表示有观测。将非致命偏差显式列出，不用脚本退出码代替质量结论。
+	const warnings = [];
+	if (defaults.idleProgress?.twins.some(p => p.repeatedSteps && !p.newSummariesSecondHalf)) {
+		warnings.push('repeated_pursuit_without_new_summary_in_second_half');
+	}
+	if (reunion.reunion?.staleDraftsRemaining) warnings.push('stale_draft_after_reunion');
+	if (deviceSwitch.portablePolicy) {
+		const { before, after } = deviceSwitch.portablePolicy;
+		if (!before.silent || !after.silent || !before.direct || !after.direct || before.unsolicited || after.unsolicited) warnings.push('portable_silent_policy_changed');
+	}
 	const total = k => results.reduce((sum, p) => sum + p[k], 0);
-	return { days, seed, mode: respond ? 'injected' : 'state-only', profiles: results, checks,
+	return { days, seed, mode: respond ? 'injected' : 'state-only', profiles: results, checks, warnings,
 		summary: { profiles: results.length, turns: total('turns'), silentDays: total('silentDays'),
 			recallQueries: total('recallQueries'), recallHits: total('recallHits'), scopeLeaks: total('scopeLeaks'),
 			memoryHits: total('memoryHits'), handoffs: total('handoffs'), memoryUses: total('memoryUses'),
 			corrections: total('corrections'), archived: total('archived'), idleActions: total('idleActions'),
-			suppressedPushes: total('suppressedPushes'), replies: total('replies'), pressure: total('pressure') } };
+			suppressedPushes: total('suppressedPushes'), replies: total('replies'), roomTexts: total('roomTexts'),
+			pressure: total('pressure') } };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
