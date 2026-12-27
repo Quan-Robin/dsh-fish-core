@@ -1,5 +1,21 @@
 # 更新日志（Changelog）
 
+## [0.3.3] - 2026-12-27
+
+### 核心安全、整库热备份与默认收敛（Wave 1 Track A）
+- **数据库基线与账号合并修复**（[`lib/memory/db.js`](./lib/memory/db.js)）：引入 `PRAGMA user_version` 版本基线；修复 `ensureMasterPerson` 合并旧 QQ 数据时遗漏 36 张表与表名错配问题；新增 `relationStartMode`（`'stranger'` / `'familiar'`）与中性默认称呼 `'你'`。
+- **真正完整的整库加密热备份与灵魂胶囊 v2**（[`lib/memory/full-backup.js`](./lib/memory/full-backup.js)、[`lib/memory/backup.js`](./lib/memory/backup.js)、[`lib/social/soul-capsule.js`](./lib/social/soul-capsule.js)）：基于 `VACUUM INTO` 的全库热备（自动脱敏密钥、移除密文顶层明文 `sha256`、`scrypt` 参数记录 + AES-256-GCM AAD + `PRAGMA quick_check` + 恢复前 `.pre-restore-*.bak` 自动回滚）；`backup.js` 恢复补齐 `event_ledger` / `memory_favorites` / `self_identity`、`overwrite` 覆盖模式及 16 MB 导入上限；灵魂胶囊 v2 同步恢复关系并明确标注无记忆边界。
+- **更克制的开箱默认与预算/休眠门控**（[`lib/host/config.js`](./lib/host/config.js)、[`lib/models/router.js`](./lib/models/router.js)、[`lib/persona/presets.js`](./lib/persona/presets.js)、[`lib/scene/compiler.js`](./lib/scene/compiler.js)）：移除默认 NSFW `comfy.unet` 配置，默认关闭 `trollSwitch` 与 Chrome 标签读取，`config.json` 落盘强制 `0o600`；新增 `core / living / lab` 三档运行模式（新装默认 `core`）、日/月预算硬上限与后台暂停、2027 法定节假日谷价表、休眠模式门控、`daily_buddy`/`quiet_listener` 两个非二次元日常模板，以及危机状态下的现实心理援助指引。
+
+### v0.3.2 实测反例全量修复（v28）
+- **关系与反馈归因**（[`lib/affect/engine.js`](./lib/affect/engine.js)、[`lib/cognition/evc-governor.js`](./lib/cognition/evc-governor.js)）：修复无意义重复词/标点刷亲密与 `isMaster` 强制拉回 `close` 覆盖手动设定问题；修复 EVC 纠错投诉反奖、中性转折词误加分及跨会话/跨联系人学习桶污染。
+- **原话溯源、诊断一致性与共玩沉淀**（[`lib/retrieval/evidence-backread.js`](./lib/retrieval/evidence-backread.js)、[`lib/retrieval/recall.js`](./lib/retrieval/recall.js)、[`lib/dialogue/pipeline.js`](./lib/dialogue/pipeline.js)、[`lib/social/shared-space.js`](./lib/social/shared-space.js)）：修复原话回读逐句说话人归属与手动录入记忆伪造 `【对方原话】`；修复 `debugHybridRecall` 601 条窗口偏差并将同会话记忆去重提交延后至实际完成轮；共玩故事接龙收局与续玩保留真实故事正文。
+
+### 分发瘦身、开源合规、CI 与连麦升级（Wave 1 Track B）
+- **开源规范与跨平台 CI**（[`LICENSE`](./LICENSE)、[`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)、[`SECURITY.md`](./SECURITY.md)、[`CONTRIBUTING.md`](./CONTRIBUTING.md)、[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）：还原纯标准 MIT `LICENSE` 并独立拆分第三方声明，补齐安全报告、贡献指南、Issue 模板及 Windows/macOS/Linux × Node 22/24 CI 流水线。
+- **安装包瘦身与固定提交 SHA-256 校验**（[`scripts/install-memewiki.mjs`](./scripts/install-memewiki.mjs)、[`scripts/install-kurolace.mjs`](./scripts/install-kurolace.mjs)、[`scripts/install-embedding.mjs`](./scripts/install-embedding.mjs)）：移除 17.7 MB `data/memes.db` 改为按需校验安装，10 张内置鲸鱼娘贴纸转 WebP（`icon-180.png` 保持 PNG），npm 包体积由 ~9.3 MB 压至 < 2.5 MB；三大下载器统一绑定固定 commit 与 SHA-256 原子校验。
+- **入门文档与语音通话升级**（[`README.md`](./README.md)、[`lib/embodiment/voice-call-html.js`](./lib/embodiment/voice-call-html.js)）：重写面向陌生用户的 3 步开聊指南、界面截图、排他边界与 Chrome 9222 安全警示；语音通话舱迁移至 `AudioWorkletNode` 并拦截非 HTTPS 局域网误调麦克风。
+
 ## [0.3.2] - 2026-12-26
 
 ### FBC-Loop 2.0 连续认知升级（v25）
