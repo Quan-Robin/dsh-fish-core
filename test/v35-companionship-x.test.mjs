@@ -205,3 +205,60 @@ test('热汤不占冰饮的话头，新证据可以再聊；别支招和只想�
 	assert.equal(await which('不是问你还惦记冰饮吗，我是说我自己。'),'');
 	assert.equal(await which('你还惦记冰饮吗？我现在只想你听我说'),'');
 });
+
+test('交接回执认明确分工与独立进度，不让改口、猜测、引语或已完工续期', t=>{
+	const x=harness(t);
+	for(const [who,reply,ok] of [
+		['我','《柳堤》的封底是你负责的。进度我这里看不到。',true],
+		['你','封底是我接的。做完了没有，我这边真没个准信。',true],
+		['你','封底归我，这个分工没变。不过做到哪一步，我真记不清了。',true],
+		['我','封底你来。做没做完我不知道。',true],
+		['我','归你。进度我不确定。',true],
+		['你','我接的，我来。',true],['你','《柳堤》的封底是我接的，我来画。',true],
+		['你','我来。我这边没动手，进度我不知道。'],['你','我来吧。'],
+		['你','我接的，你来。'],['你','我接的，封面我来。'],['你','我接的，封底我画完了。'],
+		['你','我做的。'],['你','我来。我来？'],['你','我接的，还是你来吧。'],
+		['我','封底我来。你负责进度。'],['你','封底是我接的？我也不确定。'],
+		['你','封底归我，但我不确定是不是这样。'],['你','封底我来。刚说反了，是你做。'],
+		['你','我来，应该吧。'],['你','封底我来。进度不清楚，还是换你吧。'],
+		['你','封底我来。进度我不清楚，不对，是你负责。'],
+		['你','封底我来，已经画完啦。'],['你','封底我来。进度？早就交了。'],
+		['你','封底我来。那是昨天的分工。'],['你','《别处》封底我来。进度我不知道。'],
+		['你','封底我来。封面你负责。'],['你','他说「封底我来」。'],
+		['你','封底是我接的。没动过笔。'],['你','我来封底吗？'],['你','我封底来。']
+	]){
+		x.event('我先走了，《柳堤》封底留给'+who);
+		const query='《柳堤》封底谁来？做完了没有？';
+		x.t+=29*D;
+		assert.ok(resolveWorkHandoff(x.db,{query,reply,now:x.t}));
+		x.t+=2*D;
+		assert.equal(Boolean(resolveWorkHandoff(x.db,{query,touch:false,now:x.t})),!!ok,reply);
+	}
+});
+
+test('点名交接给出双方互斥的角色，分工不是完成或开工证明；不向闲聊发这条提示',async t=>{
+	for(const who of ['你','我']){
+		const x=harness(t);
+		x.event('我去忙了，《柳堤》封底留给'+who);
+		const {dynamicContext:hint}=await x.ask('《柳堤》封底谁来？做完了没有？');
+		assert.match(hint,who==='你'?/封底由小鱼负责（小鱼接的，不是用户）/:/封底由对方负责（用户自己负责，不是小鱼）/);
+		assert.match(hint,/除非另有明确进展/);
+		assert.match(hint,/未知不能说没动手/);
+		assert.doesNotMatch((await x.ask('今天路上风好大')).dynamicContext,/点名的交接|未知不能说没动手/);
+	}
+});
+
+test('旧式回执没存预览：失效的注入也要遮住混合回答，不能只看 preview 或 tier',t=>{
+	const x=harness(t);
+	const a=addMemory(x.db,{ownerId,content:'一枚黄铜顶针',kind:'fact',now:x.t});
+	assert.ok(a.id);
+	const receipt=x.p.receipts;
+	const turnId='legacy-minimal';
+	receipt.upsert({turnId,ownerId,injected:[{tier:'atoms',id:a.id}],replyExcerpt:'那枚黄铜顶针还在。'});
+	assert.match(receipt.get(turnId).replyExcerpt,/顶针/);
+	setMemoryPolicy(x.db,{memoryId:a.id,patch:{canUnderstand:false},now:++x.t});
+	for(const v of [receipt.get(turnId),receipt.listRecent({ownerId})[0]]){
+		assert.equal(v.injected[0].redacted,true);
+		assert.equal(v.replyExcerpt,'');
+	}
+});
