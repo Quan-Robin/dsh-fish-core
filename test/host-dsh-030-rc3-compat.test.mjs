@@ -80,7 +80,11 @@ test('DSH 0.3.0-rc.3 manifest, engines.dsh range, display locales, icon and cord
 	const zhLocale = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'locale', 'zh.json'), 'utf8'));
 	const patchYml = fs.readFileSync(path.join(REPO_ROOT, 'cordis.patch.yml'), 'utf8');
 
-	assert.equal(pkg.version, '0.3.3');
+	const changelog = fs.readFileSync(path.join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
+	const release = /^## \[([^\]]+)\]/m.exec(changelog);
+	assert.ok(release, '缺少最新版本的更新日志');
+	assert.equal(pkg.version, release[1]);
+	assert.equal(dshPlugin.version, pkg.version);
 	assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
 	assert.equal(pkg.dsh?.manifestVersion, 1);
 	assert.equal(pkg.dsh?.category, 'identity');
