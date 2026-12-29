@@ -22,7 +22,7 @@ import { withoutReportedSpeech } from '../lib/retrieval/segment.js';
 function fixture(t) {
 	const db = openDatabase({ filePath: ':memory:' });
 	t.after(() => db.close());
-	const now = () => Date.parse('2026-12-12T12:00:00+08:00');
+	const now = () => Date.parse('2026-12-12T12:00:00');
 	ensureMasterPerson(db, now());
 	const getConfig = () => DEFAULT_CONFIG;
 	const pipeline = new DialoguePipeline({ db, now, getConfig,

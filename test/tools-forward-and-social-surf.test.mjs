@@ -217,7 +217,7 @@ test('Forward messages: OneBot parsing, nested formatting, channel fallback, QqG
 
 	// 4) QqGateway automatically expands group forward + reply quote to forward without polluting sender's GroupLearner sample buffer
 	const db = openDatabase({ filePath: ':memory:' });
-	const now = new Date('2026-12-06T14:30:00+08:00').getTime();
+	const now = new Date('2026-12-06T14:30:00').getTime();
 	let cfg = structuredClone(DEFAULT_CONFIG);
 	cfg.qq.enabled = true;
 	cfg.qq.groupsEnabled = true;

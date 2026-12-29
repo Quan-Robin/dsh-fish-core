@@ -116,7 +116,7 @@ test('Inner-life value nodes, anniversary capsule, sustained stress buffer, and 
 	assert.ok(idStore.listValues(8).length >= 3);
 	assert.match(idStore.renderIdentitySummary(), /核心在乎=/);
 
-	const now = new Date('2026-12-10T12:15:00+08:00').getTime();
+	const now = new Date('2026-12-10T12:15:00').getTime();
 	const dayMs = 86_400_000;
 	// 30 天前正向记忆命中，危机负面记忆跳过，每日只触发一次
 	addMemory(db, {

@@ -419,7 +419,7 @@ test('ChatDigester applies three states to extractor output and removes tool tra
 	for (const [role, content] of [['user', userText], ['assistant', rawTool], ['assistant', '好啊小橙子'], ['tool', 'executor-only']]) {
 		recordEvent(db, { ...desktop, role, content, now: T });
 	}
-	await new EpisodeRollupStore(db, { now }).rollupDayFromLedger({ dateKey: new Date(T + 8 * 3600_000).toISOString().slice(0, 10),
+	await new EpisodeRollupStore(db, { now }).rollupDayFromLedger({ dateKey: '2026-12-12',
 		completeFn: async ({ prompt }) => { prompts.push(prompt); return { text: '聊了爬山' }; } });
 	assert.equal(prompts.length, 4);
 	assert.doesNotMatch(prompts.join('\n'), /executor-only/u);

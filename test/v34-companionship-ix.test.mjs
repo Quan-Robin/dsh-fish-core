@@ -7,7 +7,7 @@ import { AffectEngine, evolvePersonRelation, getRelationshipProfile } from '../l
 import { PersonaIdentityStore } from '../lib/persona/identity.js';
 import { DEFAULT_CONFIG } from '../lib/host/config.js';
 import { DialoguePipeline, ChatDigester } from '../lib/dialogue/pipeline.js';
-import { ModelRouter, UsageTracker } from '../lib/models/router.js';
+import { dateKeyOf, ModelRouter, UsageTracker } from '../lib/models/router.js';
 import { EpisodeRollupStore } from '../lib/memory/rollups.js';
 
 import { arrangeCards } from '../lib/life/card-edition.js';
@@ -87,7 +87,7 @@ test('生成前或事后收紧：日结和常驻不绕过权限，独立另一�
 			x.t += D;
 			const working = new WorkingMemoryStore(x.db,{now:x.now});
 			working.promote(master,[id]);
-			await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'});
+			await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)});
 			if (late) assert.ok(setMemoryPolicy(x.db,{memoryId:id,patch:policy,now:x.t}).ok);
 			x.t += 7*D;
 			const turn = await x.pipe().prepareTurn({text:'柳堤画册的封面真好看。', sessionId:'restart'});
@@ -319,7 +319,7 @@ test('标题里的“纸”不能替代纸张属性；规划等待期间收紧�
 	}
 	for (const id of [one,two]) setMemoryPolicy(db,{memoryId:id,patch:{canProactivelyMention:true},now:++x.t});
 	const diary = new DiaryWriter(db,{now:x.now});
-	const saved = diary.writeDailyDiary({ dateKey:'2026-01-01' });
+	const saved = diary.writeDailyDiary({ dateKey:dateKeyOf(T) });
 	assert.match(readNote(db,{id:saved.noteId}).body,/蓝鹭纸/);
 	assert.ok(distillInsights(db,{now:x.t}).length);
 	let seen = false;
@@ -343,7 +343,7 @@ test('模型等待中收紧、先有旧日结再加受限原子：不写混合�
 	const sourceEventId = recordEvent(db,{content,channelId:'dsh:main',now:T});
 	recordEvent(db,{role:'assistant',content:'另一边留下琉璃灯',channelId:'dsh:main',now:T+1});
 	x.t += D;
-	const dateKey = '2026-01-01';
+	const dateKey = dateKeyOf(T);
 	await x.rollupStore.rollupDayFromLedger({dateKey});
 	assert.match(x.rollupStore.renderSkeleton(),/蓝鹭纸/);
 	const writer = new DiaryWriter(db,{now:x.now,completeFn:async()=>{
@@ -367,7 +367,7 @@ test('旧库：日结与笔记中的已禁来源读时退场，另一侧仍在�
 	const mixed = addNote(db,{title:'旧票夹',body:'蓝鹭纸',sources:{memoryIds:[id]},now:x.t});
 	const own = addNote(db,{title:'旧票夹',body:'我独自留下的插图',now:x.t});
 	x.t += D;
-	await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'});
+	await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)});
 	const saved = x.rollupStore.renderSkeleton();
 	assert.match(saved,/蓝鹭纸/);
 	// 模拟升级前直接改策略的旧数据库，不走新版事务失效入口。
@@ -394,7 +394,7 @@ test('直接拒答和有效终点不能经常驻、自动日结与联想绕行�
 	wm.promote(master,[a,b]);
 	assert.equal(wm.snapshot().userEntries.length,0);
 	x.t += D;
-	assert.equal((await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'})).written,false);
+	assert.equal((await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)})).written,false);
 	const turn = await x.pipe().prepareTurn({text:'夜跑圈画册用什么纸？'});
 	assert.doesNotMatch(turn.dynamicContext,/蓝鹭纸/);
 	assert.ok(turn.receipt.suppressed.some(r=>r.id===a && r.reason==='direct_query_disabled'));
@@ -632,7 +632,7 @@ test('跨库后收紧日结的一侧：保住另一方事件，不连带导出�
 	const mixed = addNote(db,{title:'纸页',body:'蓝鹭纸与红砖桥',sources:{memoryIds:[target],eventIds:[partner]},now:x.t});
 	const solo = addNote(db,{title:'另一页',body:'红砖桥',sources:{eventIds:[partner]},now:x.t});
 	x.t += D;
-	await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'});
+	await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)});
 	event('次日无关日志');
 	const snap = exportBackupSnapshot(db,{now:x.t});
 	assert.doesNotMatch(JSON.stringify(snap.sourceEvents),/无关|北方|童年|本轮不记忆/);
@@ -688,7 +688,7 @@ test('离场交接不会被后台提炼为常驻、日结或主动挂念；仅�
 		completeFn:async()=>({ok:true,text:JSON.stringify({facts:[{content:'雁字书封底由小鱼负责',importance:.95}],openLoops:[{topic:'雁字书封底'}]})})});
 	await digester.digestTurn({userText:text,replyText,sourceEventId,assistantEventId});
 	x.t += D;
-	await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'});
+	await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)});
 	assert.doesNotMatch(x.rollupStore.renderSkeleton(),/雁字书/);
 	const prepare = (text,options={}) => x.pipe().prepareTurn({text,channelId,...options});
 	assert.doesNotMatch((await prepare('午餐吃点什么好')).dynamicContext,/雁字书/);
@@ -740,7 +740,7 @@ test('坏策略和被置为拒记的来源不再贡献旧日结或笔记，健�
 		const mixed = addNote(db,{title:'茶样匣',body:'蓝鹭纸',sources:{memoryIds:[id]},now:x.t});
 		recordEvent(db,{channelId:'dsh:main',role:'assistant',content:'另一位留下的青木桌',now:++x.t});
 		x.t += D;
-		await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'});
+		await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)});
 		if (mode==='damaged') db.prepare("UPDATE memory_atoms SET policy_json='{' WHERE id=?").run(id);
 		if (mode==='removed') db.prepare('DELETE FROM event_ledger WHERE id=?').run(source);
 		if (mode==='refused') db.prepare("UPDATE event_ledger SET content='[本轮不记忆]' WHERE id=?").run(source);
@@ -822,7 +822,7 @@ test('旧策略字段类型异常或限时缺截止：直接问、日结、笔�
 		const id = note(x,'柳堤',{});
 		const mixed = addNote(db,{title:'柳堤',body:'蓝鹭纸',sources:{memoryIds:[id]},now:x.t});
 		x.t += D;
-		await x.rollupStore.rollupDayFromLedger({dateKey:'2026-01-01'});
+		await x.rollupStore.rollupDayFromLedger({dateKey:dateKeyOf(T)});
 		db.prepare('UPDATE memory_atoms SET policy_json=? WHERE id=?').run(JSON.stringify(policy),id);
 		assert.equal(readNote(db,mixed),null);
 		const turn = await x.pipe().prepareTurn({text:'柳堤画册用什么纸？'});

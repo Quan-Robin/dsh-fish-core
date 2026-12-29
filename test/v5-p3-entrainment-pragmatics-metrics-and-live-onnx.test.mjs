@@ -238,7 +238,7 @@ test('MetricsAggregator and evaluateFailureLights persist daily snapshots and de
 test('Inner-life rituals, nocturnal thought redlines, and weekly growth 5% clamping work safely', () => {
 	const db = openDatabase({ filePath: ':memory:' });
 	ensureMasterPerson(db);
-	const t0 = new Date('2026-12-01T22:15:00+08:00').getTime();
+	const t0 = new Date('2026-12-01T22:15:00').getTime();
 	for (let d = 0; d < 4; d++) {
 		recordEvent(db, {
 			sessionId: `s${d}`,
@@ -251,7 +251,7 @@ test('Inner-life rituals, nocturnal thought redlines, and weekly growth 5% clamp
 	}
 	const rituals = detectAndCrystallizeRituals(db, { ownerId: 'user:master', now: t0 + 4 * 86_400_000 });
 	assert.ok(rituals.some((r) => r.pattern === '睡前闲聊' && r.count >= 4));
-	const rHint = matchActiveRitual(db, { ownerId: 'user:master', now: new Date('2026-12-05T22:20:00+08:00').getTime() });
+	const rHint = matchActiveRitual(db, { ownerId: 'user:master', now: new Date('2026-12-05T22:20:00').getTime() });
 	assert.match(rHint, /睡前闲聊/);
 
 	const kb = buildKnowledgeBoundaryDirective({ knowsWell: ['日常闲聊'], knowsLittle: ['高能物理'] });

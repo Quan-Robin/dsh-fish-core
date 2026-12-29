@@ -21,7 +21,7 @@ import { buildRelationshipChronicle, renderKeepsakeCardHtml, renderKeepsakeCardS
 import { applyCcv3Import, crc32, exportPersonaToCcv3, exportPersonaToCcv3Png, extractPngTextChunks, parseCcv3Payload } from '../lib/persona/ccv3-codec.js';
 import { createRoutesHandler } from '../lib/routes.js';
 
-const NOW = new Date('2026-12-22T17:15:00+08:00').getTime();
+const NOW = new Date('2026-12-22T17:15:00').getTime();
 
 function invokeRoute(handler, method, path, body = null, { raw = false } = {}) {
 	return new Promise((resolve, reject) => {
@@ -82,15 +82,15 @@ function makeTestWavPcm16({ sampleRate = 8000, durationMs = 200, amplitude = 160
 }
 
 test('v11b.1: EnvironmentSenseEngine computes 24 solar terms, Open-Meteo weather + temp drop alert & private-only hints', async () => {
-	const solstice = computeSolarTerm(new Date('2026-12-22T10:00:00+08:00'));
+	const solstice = computeSolarTerm(new Date('2026-12-22T10:00:00'));
 	assert.equal(solstice.current, '冬至');
 	assert.equal(solstice.isExactDay, true);
 
-	const summer = computeSolarTerm(new Date('2026-06-21T12:00:00+08:00'));
+	const summer = computeSolarTerm(new Date('2026-06-21T12:00:00'));
 	assert.equal(summer.current, '夏至');
 	assert.equal(summer.season, '夏');
 
-	const golden = computeDayPhase(new Date('2026-12-22T17:10:00+08:00'), '2026-12-22T06:50', '2026-12-22T17:00');
+	const golden = computeDayPhase(new Date('2026-12-22T17:10:00'), '2026-12-22T06:50', '2026-12-22T17:00');
 	assert.equal(golden, 'golden_hour');
 
 	const db = openDatabase({ filePath: ':memory:' });

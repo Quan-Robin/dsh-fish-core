@@ -15,6 +15,7 @@ import { closeFollowup, expireDueOpenLoops, followupBoundary, staleFollowupCue }
 import { runSelectiveForgetting, nightlyForgetting, temporalValue } from '../lib/memory/temporal-forgetting.js';
 import { debugHybridRecall, hybridRecall } from '../lib/retrieval/recall.js';
 import * as rollups from '../lib/memory/rollups.js';
+import { dateKeyOf } from '../lib/models/router.js';
 
 const DAY = 86_400_000;
 const T = Date.parse('2026-12-18T12:00:00+08:00');
@@ -337,7 +338,7 @@ test('v21 夜间 SQL 过期后即使念头未直写题名，读取也不能带�
 
 test('v21 只读远锚：按天、精确私域、边界、限量与顺序；排除失效、拒记与混合引用', async t => {
 	const db = fresh(t);
-	const day = age => new Date(T - age * DAY).toISOString().slice(0, 10);
+	const day = age => dateKeyOf(T - age * DAY);
 	const save = (age, text, options = {}) => new rollups.EpisodeRollupStore(db, { now: () => T - age * DAY })
 		.upsert({ periodKey: day(age), text, ...options });
 	for (let d = 1; d <= 9; d++) save(d, `第${d}天的白鹭`);

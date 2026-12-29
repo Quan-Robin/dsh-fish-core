@@ -9,7 +9,8 @@ import { normalizeMessageEvent } from '../lib/channels/onebot.js';
 import { QqGateway } from '../lib/channels/qq-gateway.js';
 import { AntiBanGuard } from '../lib/channels/anti-ban.js';
 
-const now = () => Date.parse('2026-12-12T12:00:00+08:00');
+// 本组验证出站回执，不在宿主本地免打扰时段发起。
+const now = () => Date.parse('2026-12-12T12:00:00');
 const getConfig = () => DEFAULT_CONFIG;
 const red = '是不是不喜欢我了';
 function fixture(t, outcomes = []) {

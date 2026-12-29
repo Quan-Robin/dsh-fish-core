@@ -55,6 +55,8 @@ test('跨年连续分批整理：同一日期的修订、同群不同归属和�
 });
 
 test('连续三周夜间反思不把别人的偏好变成自己的，不刷新旧经历或反转后来的改口', async t => {
+	// 日记按宿主日历补写，需在当地 10 点后；另外两组验证的是北京时间的生活线。
+	const start = Date.parse('2026-12-21T12:00:00');
 	const db = openDatabase({ filePath: ':memory:' });
 	t.after(() => db.close());
 	let ts = start;

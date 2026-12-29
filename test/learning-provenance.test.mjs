@@ -15,7 +15,7 @@ import { ModelRouter } from '../lib/models/router.js';
 import { AffectEngine } from '../lib/affect/engine.js';
 import { MemeWikiStore, USER_TAUGHT_MEMES_KV, recordUserTaughtMeme } from '../lib/memory/memewiki.js';
 
-const now = () => Date.parse('2026-12-12T12:00:00+08:00');
+const now = () => Date.parse('2026-12-12T12:00:00');
 const scope = 'group:654321';
 function fixture(t) {
 	const db = openDatabase({ filePath: ':memory:' });

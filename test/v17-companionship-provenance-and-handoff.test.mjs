@@ -11,7 +11,7 @@ import { TurnReceiptStore } from '../lib/memory/receipts.js';
 import { hybridRecall, ebbinghausDecay } from '../lib/retrieval/recall.js';
 import { ProactiveScheduler } from '../lib/proactive/scheduler.js';
 import { DialoguePipeline } from '../lib/dialogue/pipeline.js';
-import { ModelRouter, UsageTracker } from '../lib/models/router.js';
+import { dateKeyOf, ModelRouter, UsageTracker } from '../lib/models/router.js';
 import { DEFAULT_CONFIG } from '../lib/host/config.js';
 import { AffectEngine } from '../lib/affect/engine.js';
 import * as deep from '../lib/dialogue/deep-learner.js';
@@ -77,7 +77,7 @@ for (const phase of ['before', 'waiting', 'saved', 'compacted']) for (const fall
 			const book = new rollups.EpisodeRollupStore(db, { now: () => T + 5000 });
 			if (phase === 'before') remove();
 			let input;
-			const day = await book.rollupDayFromLedger({ ...group, dateKey: '2026-12-07', completeFn: async ({ prompt }) => {
+			const day = await book.rollupDayFromLedger({ ...group, dateKey: dateKeyOf(T), completeFn: async ({ prompt }) => {
 				input = prompt; calls++;
 				await Promise.resolve();
 				if (phase === 'waiting') remove();
@@ -321,7 +321,7 @@ for (const phase of ['before', 'saved']) test(`G1 ${phase} 精确纠错只移除
 	const id = atom(db, `《${workId}》的分工：${old}`, { sourceEventId, kind: 'preference' });
 	const book = new rollups.EpisodeRollupStore(db, { now: () => T + DAY });
 	let input = '';
-	const day = () => book.rollupDayFromLedger({ dateKey: '2026-12-07', completeFn: async q => {
+	const day = () => book.rollupDayFromLedger({ dateKey: dateKeyOf(T), completeFn: async q => {
 		input = q.prompt;
 		return phase === 'saved' ? { text: first + old } : { ok: false };
 	} });
@@ -480,7 +480,7 @@ test('G1 只有一段同名创作时，宽泛的长期换手也不能把它改�
 });
 
 test('G1 跨月周压入月与年后撤回，仅余有效侧；按事件挂靠的异主封面随删人停用', async t => {
-	const db = database(t), ownerId = 'user:guest', start = Date.parse('2026-01-31T12:00:00+08:00');
+	const db = database(t), ownerId = 'user:guest', start = Date.parse('2026-01-31T12:00:00');
 	const book = new rollups.EpisodeRollupStore(db, { now: () => T });
 	const d1 = event(db, '保留前一天的落日', { ownerId, now: start });
 	const note = addNote(db, { title: '独立归属', body: '从另一位的贡献整理', sources: { eventIds: [d1] } });
@@ -490,7 +490,7 @@ test('G1 跨月周压入月与年后撤回，仅余有效侧；按事件挂靠�
 	for (const dateKey of ['2026-01-31', '2026-02-01']) await book.rollupDayFromLedger({ ownerId, dateKey });
 	for (let n = 2; n < 180; n += 3) {
 		const ts = start + n * DAY;
-		book.upsert({ ownerId, periodKey: new Date(ts).toISOString().slice(0, 10), text: '等风', fromTs: ts, toTs: ts });
+		book.upsert({ ownerId, periodKey: dateKeyOf(ts), text: '等风', fromTs: ts, toTs: ts });
 	}
 	assert.ok(book.compactHierarchy({ ownerId, maxChars: 5 }).mergedYears);
 	const year = () => book.list({ ownerId, levels: ['year'] })[0].text;
@@ -635,7 +635,7 @@ test('G1 同一事件分句的原子先删一段，只能给日结仍然有效�
 	assert.equal(store.editMemory(db, { id: other, speakerRole: 'assistant', now: T + 1 }).ok, false);
 	store.forgetMemory(db, first, T + 1);
 	const book = new rollups.EpisodeRollupStore(db, { now: () => T + DAY });
-	const roll = () => book.rollupDayFromLedger({ dateKey: '2026-12-07' });
+	const roll = () => book.rollupDayFromLedger({ dateKey: dateKeyOf(T) });
 	assert.equal((await roll()).text, '灯上是飞鸟');
 	db.prepare("UPDATE event_ledger SET content = '[本轮不记忆]' WHERE id = ?").run(sourceEventId);
 	assert.equal((await roll()).written, false);
@@ -661,7 +661,7 @@ test('G1 群内异主汇编：撤回某一群友后，保留同群其他人的�
 		atom(db, line, { ownerId, sourceEventId, ...group });
 	}
 	event(db, '私聊有自己的故事');
-	for (const opts of [group, {}]) await book.rollupDayFromLedger({ ...opts, dateKey: '2026-12-07' });
+	for (const opts of [group, {}]) await book.rollupDayFromLedger({ ...opts, dateKey: dateKeyOf(T) });
 	store.forgetPerson(db, 'user:red');
 	assert.match(book.renderSkeleton(group), /蓝船/);
 	assert.doesNotMatch(book.renderSkeleton(group), /红船|私聊/);
@@ -702,7 +702,7 @@ test('G1 手动删除与派生物停用在同一事务，写盘异常不会删�
 	const id = atom(db, '风筝缠上了屋檐', { sourceEventId: event(db, '风筝缠上了屋檐') });
 	const note = addNote(db, { title: '当天作品', body: '旧风筝', sources: { memoryIds: [id] } });
 	const book = new rollups.EpisodeRollupStore(db, { now: () => T + DAY });
-	await book.rollupDayFromLedger({ dateKey: '2026-12-07' });
+	await book.rollupDayFromLedger({ dateKey: dateKeyOf(T) });
 	db.exec(`CREATE TEMP TRIGGER fail_retire BEFORE DELETE ON episode_rollups
 		BEGIN SELECT RAISE(ABORT, '模拟不可写'); END`);
 	assert.throws(() => store.forgetMemory(db, id), /模拟不可写/);
@@ -718,7 +718,7 @@ test('G1 同作原子关联在日结模型输入中标明实际作者，不把�
 	}
 	let seen = '';
 	const book = new rollups.EpisodeRollupStore(db, { now: () => T + DAY });
-	await book.rollupDayFromLedger({ dateKey: '2026-12-07', completeFn: async ({ prompt }) => {
+	await book.rollupDayFromLedger({ dateKey: dateKeyOf(T), completeFn: async ({ prompt }) => {
 		seen = prompt; return { ok: false };
 	} });
 	assert.match(seen, /\[记忆\] 我: 小鱼留下蓝色的尾灯/);

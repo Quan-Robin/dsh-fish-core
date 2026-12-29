@@ -277,13 +277,17 @@ test('ModelRouter normalizes medium effort to low on DeepSeek and hostdeps prior
 	assert.equal(selections.length, 2);
 	assert.equal(selections[1].reasoningEffort, 'low');
 
-	const roots = candidateHostRoots({
-		DSH_HOST_MODULES: 'D:\\live-host-mods',
-		DSH_INSTALL_DIR: 'D:\\apps\\dsh\\node_modules\\@deepseek-ai\\dsh',
-		DSH_PROFILE_DIR: 'D:\\profiles\\desktop'
-	});
-	assert.equal(roots[0], 'D:\\live-host-mods');
-	assert.ok(roots.indexOf(path.dirname('D:\\apps\\dsh\\node_modules\\@deepseek-ai\\dsh')) < roots.indexOf('D:\\profiles\\desktop\\node_modules\\@deepseek-ai'));
+	const base = path.join(os.tmpdir(), 'fish-synthetic-host');
+	const env = {
+		DSH_HOST_MODULES: path.join(base, 'live-host-mods'),
+		DSH_INSTALL_DIR: path.join(base, 'apps', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'),
+		DSH_PROFILE_DIR: path.join(base, 'profiles', 'desktop')
+	};
+	const roots = candidateHostRoots(env);
+	assert.equal(roots[0], env.DSH_HOST_MODULES);
+	const install = roots.indexOf(path.dirname(env.DSH_INSTALL_DIR));
+	const profile = roots.indexOf(path.join(env.DSH_PROFILE_DIR, 'node_modules', '@deepseek-ai'));
+	assert.ok(install > 0 && profile > install);
 });
 
 test('Real DSH 0.3 agent/created, session/event, async agentPresets.register and teardown lifecycles work without onSessionStart', async () => {
