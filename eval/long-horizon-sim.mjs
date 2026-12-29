@@ -111,6 +111,8 @@ function idleTwin(topic, days, seed) {
 		const masked = [...new Set(linked.map(mask))];
 		const early = new Set(linked.filter(s => s.created_at < START + days * DAY / 2).map(mask));
 		return { topic, autonomous: steps.length, linked: linked.length,
+			baseline: 'seeded_interest', observedTraits: listLatentTraits(db).length,
+			secondHalfSteps: linked.filter(s => s.created_at >= START + days * DAY / 2).length,
 			activeDays: new Set(linked.map(s => s.day_key)).size, arcs: new Set(linked.map(s => s.arc_id)).size,
 			lastProgressDay: linked.at(-1)?.day_key ?? null, repeatedSteps: linked.length - masked.length,
 			newSummariesSecondHalf: masked.length - early.size,
@@ -177,8 +179,7 @@ const control = { title: '小岛灯', opening: '海鸥叼来一枚贝壳', endin
 function createStory(db, story) {
 	const space = new SharedSpaceStore(db, { now: () => START });
 	const { id } = space.startCoplay({ gameType: 'story_relay', customTopic: story.title });
-	space.advanceCoplay({ id, userText: story.opening, now: START + 1 });
-	space.advanceCoplay({ id, note: story.ending, now: START + 2 });
+	space.advanceCoplay({ id, userText: story.opening, replyText: story.ending, now: START + 1 });
 	return space.endCoplay({ id, now: START + 3 }).artifact;
 }
 
@@ -199,7 +200,8 @@ function observeStory(db, artifact, now) {
 		});
 		const room = buildRoomSnapshot(db, { now });
 		return {
-			sharedWork: { revisited: probes[0].hit,
+			sharedWork: { revisited: probes[0].hit, baseline: 'scripted_pair',
+				signed: probes[0].detail.includes('你：' + work.opening) && probes[0].detail.includes('小鱼：' + work.ending),
 				contributions: [work.opening, work.ending].filter(s => probes[0].detail.includes(s)).length,
 				deskLink: room.deskObjects.some(o => o.origin_ref === artifact?.id && o.kind === 'story'),
 				milestone: listGrowthMilestones(db).some(m => m.ref_id === artifact?.id && m.kind === 'shared_story'),
@@ -221,7 +223,7 @@ function startDiscovery(db) {
 function discoveryResult(db, discovery) {
 	const { id, ...result } = discovery;
 	const guard = evaluateInfluenceAdoption(db, { topic: '怕辣', proposedDirection: '改成天天爱上吃重辣' });
-	return { ...result, visibility: listLatentTraits(db, { onlyDiscovered: true }).find(t => t.id === id)?.visibility ?? null,
+	return { ...result, baseline: 'seeded_trait_and_hint', visibility: listLatentTraits(db, { onlyDiscovered: true }).find(t => t.id === id)?.visibility ?? null,
 		milestone: listGrowthMilestones(db).some(m => m.ref_id === id && m.kind === 'trait_discovered'),
 		anchorPreserved: guard.preservedAnchor && !guard.adopted };
 }
@@ -444,6 +446,12 @@ export async function runLongHorizon({ days = 30, seed = 42, hooks = {}, respond
 	}
 	// measured 只表示有观测。将非致命偏差显式列出，不用脚本退出码代替质量结论。
 	const warnings = [];
+	if (days >= 30 && defaults.idleProgress?.twins.some(p => !p.secondHalfSteps)) {
+		warnings.push('no_pursuit_progress_in_second_half');
+	}
+	if (days >= 30 && defaults.idleProgress?.twins.every(p => !p.observedTraits)) {
+		warnings.push('no_unseeded_traits_in_idle_twins');
+	}
 	if (defaults.idleProgress?.twins.some(p => p.repeatedSteps && !p.newSummariesSecondHalf)) {
 		warnings.push('repeated_pursuit_without_new_summary_in_second_half');
 	}

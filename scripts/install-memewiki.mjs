@@ -45,7 +45,15 @@ export async function installVerifiedFiles(files) {
 			}
 			const tmp = `${dest}.${randomUUID()}.part`;
 			staged.push({ tmp, dest, preserveExisting });
-			await pipeline(res.body, createWriteStream(tmp, { flags: 'wx' }));
+			const output = createWriteStream(tmp, { flags: 'wx' });
+			// Node 22 can reject pipeline while the asynchronous open is still pending.
+			const closed = new Promise(resolve => output.once('close', resolve));
+			try {
+				await pipeline(res.body, output);
+			} finally {
+				output.destroy();
+				await closed;
+			}
 			const actual = await sha256File(tmp);
 			if (actual !== expected) throw new Error(`SHA-256 校验失败：预期 ${expected}，实际 ${actual}`);
 		}
