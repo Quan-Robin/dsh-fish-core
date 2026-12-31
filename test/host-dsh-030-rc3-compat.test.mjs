@@ -85,12 +85,12 @@ test('DSH 0.3.0-rc.3 manifest, engines.dsh range, display locales, icon and cord
 	assert.ok(release, '缺少最新版本的更新日志');
 	assert.equal(pkg.version, release[1]);
 	assert.equal(dshPlugin.version, pkg.version);
-	assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
+	assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0');
 	assert.equal(pkg.dsh?.manifestVersion, 1);
 	assert.equal(pkg.dsh?.category, 'identity');
-	assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
+	assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0');
 	assert.equal(dshPlugin.category, 'identity');
-	assert.equal(dshPlugin.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0');
+	assert.equal(dshPlugin.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0');
 
 	assert.equal(pkg.dsh?.client?.platform, 'web');
 	assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-slots'));
@@ -109,10 +109,12 @@ test('DSH 0.3.0-rc.3 manifest, engines.dsh range, display locales, icon and cord
 	assert.ok(typeof zhLocale.meta?.title === 'string' && zhLocale.meta.title.length > 0);
 	assert.ok(typeof zhLocale.meta?.description === 'string' && zhLocale.meta.description.length > 0);
 
-	for (const okVer of ['0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.3', '0.3.0', '0.3.9']) {
+	for (const okVer of ['0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.3', '0.3.0', '0.3.9', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.9']) {
 		assert.equal(satisfiesSimpleRange(okVer, pkg.engines.dsh), true, `${okVer} should be accepted`);
 	}
-	assert.equal(satisfiesSimpleRange('0.4.0-alpha.1', pkg.engines.dsh), false);
+	for (const badVer of ['0.4.0-alpha.1', '0.5.0-alpha.1', '0.5.0']) {
+		assert.equal(satisfiesSimpleRange(badVer, pkg.engines.dsh), false, `${badVer} should be rejected`);
+	}
 
 	assert.ok(patchYml.includes('preset-fish-core-persona-creator'));
 	assert.ok(patchYml.includes('@deepseek-ai/dsh-working-directory-context'));
