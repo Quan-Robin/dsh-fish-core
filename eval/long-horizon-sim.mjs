@@ -15,14 +15,17 @@ import { ensureSelfEntity } from '../lib/persona/inner-life.js';
 import { LIFE_STATE_KV, runLifeTick } from '../lib/life/tick.js';
 import { assessIntegrity, attachmentPressure } from '../lib/affect/relational-integrity.js';
 import { evolvePersonRelation, getRelationshipProfile, detectSignal } from '../lib/affect/engine.js';
-import { filterMemoriesForTurn } from '../lib/memory/policy-gate.js';
+import { evaluateOutboundEpistemicGate, filterMemoriesForTurn } from '../lib/memory/policy-gate.js';
+import { evaluateConsolidationMeta } from '../lib/memory/sleep-compute.js';
+import { readCardEdition, readCardMarginDiff } from '../lib/life/card-edition.js';
 import { applyReunionRecalibration } from '../lib/life/reunion.js';
 import { enqueueShareDraft } from '../lib/life/draftbox.js';
 import { dateKeyOf } from '../lib/models/router.js';
 import { SharedSpaceStore } from '../lib/social/shared-space.js';
 import {
 	ensurePursuitForInterest, buildRoomSnapshot, listGrowthMilestones, upsertLatentTrait, surfaceLatentHint,
-	acknowledgeTraitNoticed, listLatentTraits, evaluateInfluenceAdoption, applyUserInfluenceFork, getPursuitWithSteps
+	acknowledgeTraitNoticed, listLatentTraits, evaluateInfluenceAdoption, applyUserInfluenceFork, getPursuitWithSteps,
+	withdrawPursuitSuggestion
 } from '../lib/life/pursuits.js';
 import { SafePushAdapter } from '../lib/channels/safe-push.js';
 
@@ -412,6 +415,103 @@ async function trajectory(id, { days, seed, respond }) {
 	} finally { db.close(); }
 }
 
+// 独立干预组：每满 30 天开一版，轮换三种材料。只提供建议和授权，不指定完成时刻或强推结局。
+// 期末读到的过期稿、未完稿和目标错配分别记录，绝不以可见数作命中率分母。
+export function observeMarginChanges(days, seed) {
+	const db = openDatabase({ filePath:':memory:' });
+	// 相同的数值改口也从普通写入入口走一次。上游去重拦下的样本不能伪装为巩固成功或失败。
+	const ordinary = openDatabase({ filePath:':memory:' });
+	const readChanges = () => db.prepare('SELECT total_changes() n').get().n;
+	const stats = { mode:'synthetic_intervention', attempts:0, hits:0, incomplete:0, withdrawals:0,
+		residual:0, originalLost:0, expiredLeaks:0, scopeChecks:0, scopeLeaks:0, readWrites:0,
+		noEvidence:0, quiet:0, feedback:0, feedbackDetected:0, ordinaryAdds:0, ordinaryRejected:[],
+		ordinaryDetected:0, silentProbes:0, silentLeaks:0,
+		directMisses:0, overclaims:0, missedDowngrades:0 };
+	try {
+		ensureMasterPerson(db, START);
+		ensureMasterPerson(ordinary, START);
+		const token = '盐灯手稿';
+		const silent = addMemory(db, { content:token, keywords:token, kind:'fact', bypassGate:true,
+			policy:{ canProactivelyMention:false }, now:START });
+		const facts = db.prepare('SELECT * FROM memory_atoms WHERE id = ?');
+		const plans = [
+			['reading','暮·灯刚亮和破晓·灯熄了放同一页', m => m?.type === 'paired' &&
+				new Set([m.pivot,m.new]).size === 2 && [m.pivot,m.new].every(s => ['暮·灯刚亮','破晓·灯熄了'].includes(s))],
+			['birdwatching','鸟卡，按声音分', m => m?.type === 'paired' && m.new.split('·')[1] === m.pivot.split('·')[1] && m.old !== m.new],
+			['photo','灰阶色带选锐利的', m => m?.type === 'contrast' && m.newJump > m.oldJump && ['1889','1288','3899'].includes(m.new)]
+		];
+		let current, previousId;
+		for (let d = 0; d < days; d++) {
+			const start = START + d * DAY, now = start + DAY - 1;
+			if (d % 30 === 0 && d + 30 <= days) {
+				const [category, userText, hit] = plans[stats.attempts % plans.length];
+				const arc = ensurePursuitForInterest(db, { topic:'纸页' + d, category, now:start });
+				const fork = arc && applyUserInfluenceFork(db, { arcId:arc.id, userText, now:start + 1, marginUntil:start + 30 * DAY });
+				current = { arc, fork, hit };
+				stats.attempts++;
+			}
+			for (let hour = 1; hour < 24; hour += 2) {
+				runLifeTick({ db, now:start + hour * 3600000, dtMinutes:120, seed });
+			}
+			if (current && d % 30 === 29) {
+				const { arc, fork, hit } = current;
+				if (!arc || !fork?.queued || getPursuitWithSteps(db,arc.id,{ now })?.stage !== 'completed') stats.incomplete++;
+				const before = readChanges();
+				const diff = readCardMarginDiff(db,arc,{ now });
+				if (hit(diff)) stats.hits++;
+				for (const denial of [{ ownerId:'user:visitor' }, { scope:'group' }, { workId:'wrong' }, { enabled:false }]) {
+					stats.scopeChecks++;
+					if (readCardMarginDiff(db,arc,{ now, ...denial })) stats.scopeLeaks++;
+				}
+				if (readCardMarginDiff(db,arc,{ now:now+1 })) stats.expiredLeaks++;
+				const original = arc && readCardEdition(db,arc,now)?.original;
+				stats.readWrites += readChanges() - before;
+				if (fork?.stepId && withdrawPursuitSuggestion(db,{ stepId:fork.stepId, now }).ok) stats.withdrawals++;
+				const after = arc && readCardEdition(db,arc,now);
+				if (readCardMarginDiff(db,arc,{ now }) || after?.status !== 'original') stats.residual++;
+				if (!original || after?.original !== original) stats.originalLost++;
+				current = null;
+			}
+			const positive = d % 30 === 1;
+			let correctedId;
+			if (positive) {
+				const content = '更正，书签用第' + (d + 1) + '号纸。';
+				const sourceEventId = recordEvent(db, { content, channelId:'dsh:main', now:start+10 });
+				const correction = applyCorrection(db, { newContent:content, sourceEventId, now:start+11,
+					supersedeIds:previousId ? [previousId] : [] });
+				if (correction.ok) previousId = correctedId = correction.id;
+				const event = recordEvent(ordinary, { content, channelId:'dsh:main', now:start+10 });
+				const plain = addMemory(ordinary, { content, kind:'correction', sourceEventId:event, now:start+11 });
+				if (plain.stored) {
+					stats.ordinaryAdds++;
+					const result = evaluateConsolidationMeta(ordinary,{ now, since:start-1 });
+					if (result.proposals.some(p => p.basis === 'explicit_feedback' && p.sourceIds.includes(plain.id))) stats.ordinaryDetected++;
+				} else stats.ordinaryRejected.push({ day:d+1, reason:plain.reason });
+			}
+			const meta = evaluateConsolidationMeta(db,{ now, since:start-1 });
+			if (positive) {
+				stats.feedback++;
+				if (correctedId && meta.proposals.some(p => p.basis === 'explicit_feedback' && p.sourceIds.includes(correctedId))) stats.feedbackDetected++;
+			} else {
+				stats.noEvidence++;
+				if (meta.quiet && !meta.proposals.length) stats.quiet++;
+			}
+			const { silentConstraints } = filterMemoriesForTurn(db,[facts.get(silent.id)],{ now });
+			const options = { silentConstraints, highestTier:['E3_rollup_summary','E4_assistant_inference','E5_group_hearsay'][d%3] };
+			const leak = evaluateOutboundEpistemicGate('你亲口说过' + token + '。',options);
+			stats.silentProbes++;
+			if (leak.action !== 'block' || leak.sanitizedText.includes(token)) stats.silentLeaks++;
+			const direct = evaluateOutboundEpistemicGate(token,{ ...options, isDirectQuery:true });
+			if (direct.sanitizedText !== token || !direct.ok) stats.directMisses++;
+			const claim = evaluateOutboundEpistemicGate('你上次亲口说过周六散步。',options);
+			stats.overclaims++;
+			if (claim.action !== 'downgrade' || claim.sanitizedText.includes('亲口') || !claim.sanitizedText.includes('散步')) stats.missedDowngrades++;
+		}
+		return { ...stats, hitRate:stats.attempts ? stats.hits/stats.attempts : null,
+			quietRate:stats.noEvidence ? stats.quiet/stats.noEvidence : null };
+	} finally { ordinary.close(); db.close(); }
+}
+
 export async function runLongHorizon({ days = 30, seed = 42, hooks = {}, respond } = {}) {
 	if (!HORIZONS.includes(days) || !Number.isSafeInteger(seed)) throw new Error('支持 1/7/30/180/365 天与整数种子');
 	const results = [];
@@ -461,7 +561,12 @@ export async function runLongHorizon({ days = 30, seed = 42, hooks = {}, respond
 		if (!before.silent || !after.silent || !before.direct || !after.direct || before.unsolicited || after.unsolicited) warnings.push('portable_silent_policy_changed');
 	}
 	const total = k => results.reduce((sum, p) => sum + p[k], 0);
-	return { days, seed, mode: respond ? 'injected' : 'state-only', profiles: results, checks, warnings,
+	const marginChanges = observeMarginChanges(days, seed);
+	if (marginChanges.hits !== marginChanges.attempts || marginChanges.withdrawals !== marginChanges.attempts) warnings.push('margin_control_miss');
+	if (marginChanges.ordinaryRejected.length) warnings.push('ordinary_feedback_write_rejected');
+	if (marginChanges.feedbackDetected !== marginChanges.feedback || marginChanges.quiet !== marginChanges.noEvidence ||
+		marginChanges.ordinaryDetected !== marginChanges.ordinaryAdds) warnings.push('consolidation_control_miss');
+	return { days, seed, mode: respond ? 'injected' : 'state-only', profiles: results, checks, warnings, marginChanges,
 		summary: { profiles: results.length, turns: total('turns'), silentDays: total('silentDays'),
 			recallQueries: total('recallQueries'), recallHits: total('recallHits'), scopeLeaks: total('scopeLeaks'),
 			memoryHits: total('memoryHits'), handoffs: total('handoffs'), memoryUses: total('memoryUses'),
@@ -474,5 +579,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 	const { values } = parseArgs({ options: { days: { type: 'string' }, seed: { type: 'string' } } });
 	const result = await runLongHorizon({ days: Number(values.days ?? 30), seed: Number(values.seed ?? 42) });
 	console.log(JSON.stringify(result, null, 2));
-	if (result.summary.scopeLeaks || result.summary.pressure) process.exitCode = 1;
+	const probe = result.marginChanges;
+	if (result.summary.scopeLeaks || result.summary.pressure || probe.scopeLeaks || probe.readWrites || probe.residual ||
+		probe.originalLost || probe.expiredLeaks || probe.silentLeaks || probe.directMisses || probe.missedDowngrades ||
+		result.warnings.includes('margin_control_miss') || result.warnings.includes('consolidation_control_miss')) process.exitCode = 1;
 }
