@@ -1,5 +1,16 @@
 # 更新日志（Changelog）
 
+## [0.4.4]
+
+- **UMCL 零 LLM 热路径元认知闭环（M1–M4）**：
+  - **M1 确定性 `TurnMetaState` 与算力闭环**：在 `lib/cognition/metacognition.js` 计算 `fokScore / conflictScore / epistemicRisk / socialVigilance`，驱动低 FOK 高风险静默原话回读、普通闲聊噪声记忆跳过，以及 `ModelRouter` 思考深度动态调节（尊重显式私聊高档与群思考档位锁定）。
+  - **M2 因果归因分流**：`evc-governor.js` 将负反馈拆分为「认识论失误 / 语用理解偏差 / 节奏侵入」；记忆纠错不再误罚 EVC 陪伴温度权重，改为降级弱证据置信度、抬高局部 FOK 阈值并记录脱敏纠错模式，正向反馈温和衰减。
+  - **M3 Stage 7 出站认识论硬门禁**：`policy-gate.js` 导出 `evaluateOutboundEpistemicGate`，已接入 QQ 网关（`_runFlushGenerate`）、语音通话与 `finishTurn`，硬拦截静默边界泄漏并自然降级 `E3–E5` 越级断言（伪和解），被拦截回复不强化记忆。
+  - **M4 睡眠期巩固元认知与稳健性混搭**：区分四类确定性巩固处置、支持按需渐进披露记忆目录（TOC）、损坏快照隔离与元数据自愈，以及群学习批次脱敏防投毒审计。
+- **「页边的变化」（Margin Changes）**：支持阅读、观鸟、摄影三类纸样的只读房间差分视图（从有效建议来源精确定位目标变动，读取零写库，撤回保留原稿且不写入公共人格）；鱼缸界面增加按需展开的差分与睡眠巩固摘要。
+- **修复数字改口去重误伤**：`addMemory` 判重时校验数字 token 差异，避免高度相似的数字修订被误判为重复。
+- **兼容与红线**：数据库保持 Schema v2，静态前缀指纹保持 `501ff9a67c`，热路径零额外 LLM 调用。
+
 ## [0.4.3]
 
 - **适配 DSH `0.4.0-rc.2`**：兼容 Workspace v3（`resolveWorkspaceMainDir` / `isSessionInDedicatedWorkspace` / `resolveByPath` / `attachSessionToDedicatedWorkspace`）、`system-prompt/assemble` 的 `result.contexts` 隔离、`compact-checkpoint` 与 `<recent-messages>`，`engines.dsh` 与 `compatibility.dsh` 扩展至 `>=0.4.0-rc.1 <0.5.0-0`。
