@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [0.4.3]
+
+- **适配 DSH `0.4.0-rc.2`**：兼容 Workspace v3（`resolveWorkspaceMainDir` / `isSessionInDedicatedWorkspace` / `resolveByPath` / `attachSessionToDedicatedWorkspace`）、`system-prompt/assemble` 的 `result.contexts` 隔离、`compact-checkpoint` 与 `<recent-messages>`，`engines.dsh` 与 `compatibility.dsh` 扩展至 `>=0.4.0-rc.1 <0.5.0-0`。
+- **隔离私房作品与公共人格**：自主作品完稿不再写入共用 `preference_ledger`，保留原有公开偏好及其立场与理由；旧库遗留的 `pursuit_complete` 行仅在主人私域可见，不进入群聊或访客私聊的人格摘要。
+- **分开身体空窗、动作年龄与用户约定**：新动作起始 `elapsedMin` 归零；跨 `>=75` 分钟空窗完成推进的创作步骤当拍结算；自主追求与私记中断不写入用户侧 `open_loops`，也不制造虚假挂念草稿；重逢统计不再将 `life_events` 中 `kind = 'pursuit'` 与 `pursuit_steps` 重复计数。
+- **修复记忆使用判定倒挂**：`markMemoriesUsed` 为值槽型事实（如“A 是/叫/定在 B”）校验独立值 `B` 的正向出现，过滤问句复读、记不清/不确定、否定前导、错误替换值以及用户刚在输入中提供的答案，避免错误回答反而延寿、正确自然回答被遗忘。
+- **兼容与数据库**：数据库结构仍为第 2 版，未自动删除旧偏好或重写历史 `access_count`。
+
 ## [0.4.2]
 
 - **整库备份可下载**。设置页检查加密响应，向浏览器请求下载 JSON，清空口令并提示核对下载记录。旧版只看到成功提示的用户，请先确认手里有文件。升级或换机前请保留完整数据目录副本。
